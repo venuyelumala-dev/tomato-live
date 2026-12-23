@@ -112,6 +112,12 @@ export class Orders {
         data: { status },
       });
       if (!result.count) throw new ConflictException("Order changed");
+      // Only the winner of PICKED_UP -> DELIVERED can release this slot.
+      if (status === "DELIVERED")
+        await tx.actor.update({
+          where: { id: user.id },
+          data: { used: { decrement: 1 } },
+        });
       if (status === "READY")
         await tx.dispatchJob.create({ data: { order_id: id } });
       return view(await tx.order.findUniqueOrThrow({ where: { id } }));

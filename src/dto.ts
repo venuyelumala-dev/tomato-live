@@ -22,6 +22,13 @@ export class Point {
   @Field() @IsNumber() @IsLatitude() lat!: number;
   @Field() @IsNumber() @IsLongitude() lng!: number;
 }
+// Redis GEO uses the Web Mercator latitude range.
+export class GeoPoint extends Point {
+  @Field({ minimum: -85.05112878, maximum: 85.05112878 })
+  @Min(-85.05112878)
+  @Max(85.05112878)
+  declare lat: number;
+}
 export class Actors {
   @Field() @IsInt() @Min(0) @Max(1000) riders!: number;
   @Field() @IsInt() @Min(0) @Max(1000) restaurants!: number;
@@ -30,8 +37,8 @@ export class Actors {
   @IsDefined()
   @IsObject()
   @ValidateNested()
-  @Type(() => Point)
-  near!: Point;
+  @Type(() => GeoPoint)
+  near!: GeoPoint;
   @Field() @IsInt() @Min(1) @Max(20) rider_capacity!: number;
 }
 export class CreateOrder {

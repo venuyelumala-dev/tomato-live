@@ -1,7 +1,7 @@
-# Tomato Live • Day 1
+# Tomato Live • Orders and dispatch
 
 NestJS API with PostgreSQL and Prisma. Node 24 and Docker Compose required.
-Redis is provisioned for Day 2. No dispatch consumer runs yet.
+The API and an asynchronous dispatch worker run in one NestJS process. PostgreSQL stores orders, queue entries and reservations. Redis 7 stores live locations.
 
 ## Local setup
 
@@ -17,9 +17,9 @@ npm run build
 npm start
 ```
 
-Open http://localhost:3000/docs or fetch /docs-json. Check GET /health.
+Open http://localhost:3000/docs or fetch /docs-json. GET /health checks both databases.
 Run npm test in a second terminal against the running local server and a disposable database.
-The test creates records including READY jobs. Use a fresh database before simulating dispatch.
+Use the default 5 km radius for tests. The suite creates fixtures, changes an offer deadline and leaves records including READY jobs. Use separate test and evaluation databases and Redis instances.
 
 ## Try the flow in Swagger
 
@@ -32,12 +32,28 @@ The test creates records including READY jobs. Use a fresh database before simul
 3. POST /api/payments/webhook with
    `{"id":"evt-1","type":"payment.succeeded","data":{"order_id":"<order UUID>","amount":500}}`.
    X-Signature must be `t=<unix seconds>,v1=<hex HMAC-SHA256 of timestamp + "." + exact JSON bytes>`.
-   See test/api.mjs for a working signer. The clock tolerance is 300 seconds. Duplicate events or amounts that differ from total return 409. Payment sets paid_at and leaves the order PLACED.
-4. As the owning restaurant POST /api/orders/{id}/status with `{"status":"ACCEPTED"}` then `{"status":"READY"}`. Only a paid PLACED order can be accepted. READY writes one DispatchJob atomically. Only the assigned rider can progress to PICKED_UP and then DELIVERED once assignment is implemented.
-5. GET /api/orders/{id} allows the participants and admins. Customers and restaurants can cancel their own PLACED or ACCEPTED orders. Admins can cancel either state globally. Refunds are outside the mock provider flow. Use `node --env-file=.env scripts/admin.cjs` from a trusted terminal for a one-hour admin token. Keep tokens private.
+   See `test/util/http.mjs` for a working signer. The clock tolerance is 300 seconds. Duplicate events or amounts that differ from total return 409. Payment sets paid_at and leaves the order PLACED.
+4. As the owning restaurant POST /api/orders/{id}/status with `{"status":"ACCEPTED"}` then `{"status":"READY"}`. Only a paid PLACED order can be accepted. READY writes one DispatchJob atomically. The worker will now look for a rider.
+5. With the rider's JWT, POST /api/riders/{id}/location with `{"lat":17.001,"lng":78.002}` every five seconds. Use the rider ID in the URL. Riders must send a first ping to go online. Redis GEO supports latitudes from −85.05112878 to 85.05112878 degrees.
+6. GET /api/riders/{id}/offers returns `{"offers":[{"offer_id":"…","order_id":"…"}]}`. Poll until an offer arrives. POST /api/riders/{id}/offers/{offerId}/accept with no body within 30 seconds. Successful acceptance returns HTTP 200 and the order, rider and offer IDs. Repeated or late acceptance returns 409. Another rider cannot view or accept this offer.
+7. GET /api/orders/{id} now includes the assigned `rider_id`. The order stays READY until the assigned rider posts `{"status":"PICKED_UP"}`, then `{"status":"DELIVERED"}` to /api/orders/{id}/status.
+8. GET /api/orders/{id} allows the participants and admins. Customers and restaurants can cancel their own PLACED or ACCEPTED orders. Admins can cancel either state globally. Refunds are outside the mock provider flow. Use `node --env-file=.env scripts/admin.cjs` from a trusted terminal for a one-hour admin token. Keep tokens private.
 
 Errors use `{"error":{"code":"CONFLICT","message":"Payment required"}}`.
 
+## Dispatch guarantees
+
+- **Queue and recovery.** The READY transaction inserts a unique PostgreSQL queue row for that order. HTTP never selects a rider. Each app instance polls every 200 ms when idle and runs up to four parallel claims under load. `FOR UPDATE SKIP LOCKED` lets multiple workers share the queue. A crash rolls back an unfinished claim. A committed offer leaves the job scheduled for its deadline.
+- **Location freshness.** A ping updates a Redis GEO member and a 60-second position key atomically. No location history is written to PostgreSQL. The JWT guard still reads the actor. A radius search around the restaurant filters expired keys immediately, even before a periodic sweep removes stale GEO members. Set `DISPATCH_RADIUS_KM` to change the default 5 km radius.
+- **Capacity.** The worker checks candidates in distance order, locking an eligible rider row and incrementing `Actor.used` in the same transaction as the offer. This counter includes both pending reservations and active deliveries. A PostgreSQL check bounds it by capacity. A partial unique index allows at most one pending or accepted offer per order.
+- **Acceptance and expiry.** Both paths lock the same job first. Acceptance requires an online rider, an unexpired PENDING offer according to the database clock, and a READY order without a rider. It consumes the job and keeps the slot. Only the first successful delivery transition releases it. Expiration releases the slot and leaves the job due for another search. Untried riders come first. Each timed-out rider has a 30-second cooldown for that order before a new offer can be issued. Empty searches retry after one second.
+
+## Dispatch integration tests
+
+With the API running, `npm test` runs the Day 1 contract, location validation, parallel acceptance and delivery, and a wall-clock check of the 30-second offer and 60-second location windows. Allow at least a minute. To exercise multiple workers, start a second instance with `PORT=3012 npm start` against the same test stores and leave the test terminal on the original port.
+
+`npm run test:burst` is an optional dispatch stress check. It directly seeds 300 READY orders and queue rows as one burst, observes pending offers in PostgreSQL and drives 100 riders via authenticated HTTP. Each rider has two slots. The first 100 deliveries are completed to free capacity for the remaining orders. The check verifies one accepted offer per order, matching assignments, capacity counters and no remaining jobs for those orders. Checkout and live movement are outside this test.
+
 ## Deployment
 
-Build with docker build -t tomato-live . and supply DATABASE_URL, JWT_SECRET, WEBHOOK_SECRET, PORT and EVAL_ENABLED at runtime. The image runs migrations before startup. Use isolated evaluation infrastructure with the brief's test secret and enabled actor creation. Disable evaluation and replace test secrets for any other deployment. Never expose the local Compose database credentials publicly.
+Build with docker build -t tomato-live . and supply DATABASE_URL, REDIS_URL, JWT_SECRET, WEBHOOK_SECRET, PORT and EVAL_ENABLED at runtime. The image runs migrations before startup. Use isolated evaluation infrastructure with the brief's test secret and enabled actor creation. Disable evaluation and replace test secrets for any other deployment. Never expose the local Compose database credentials publicly.

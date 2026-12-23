@@ -16,6 +16,9 @@ import { JwtModule, JwtService } from "@nestjs/jwt";
 import { randomUUID } from "node:crypto";
 import { Role } from "@prisma/client";
 import { Auth, Db } from "./core";
+import { DispatchWorker } from "./dispatch";
+import { Locations } from "./locations";
+import { Riders } from "./riders";
 import { Orders } from "./orders";
 import { Payments } from "./payments";
 import { Actors } from "./dto";
@@ -27,10 +30,11 @@ class Setup {
   constructor(
     private db: Db,
     private jwt: JwtService,
+    private locations: Locations,
   ) {}
   @Get("health")
   async health() {
-    await this.db.$queryRaw`SELECT 1`;
+    await Promise.all([this.db.$queryRaw`SELECT 1`, this.locations.health()]);
     return { ok: true };
   }
   @Post("api/eval/actors")
@@ -72,12 +76,13 @@ class Setup {
       signOptions: { expiresIn: "24h" },
     }),
   ],
-  controllers: [Setup, Orders, Payments],
-  providers: [Db, Auth],
+  controllers: [Setup, Orders, Payments, Riders],
+  providers: [Db, Auth, Locations, DispatchWorker],
 })
 class App {}
 async function start() {
   const app = await NestFactory.create(App, { rawBody: true });
+  app.enableShutdownHooks();
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

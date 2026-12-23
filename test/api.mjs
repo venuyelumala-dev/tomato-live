@@ -1,23 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-const base = "http://127.0.0.1:" + process.env.PORT;
-async function call(path, data, user, headers = {}, expected = 201) {
-  const res = await fetch(base + "/api/" + path, {
-    method: data ? "POST" : "GET",
-    body: data ? JSON.stringify(data) : undefined,
-    headers: {
-      "content-type": "application/json",
-      authorization: "Bearer " + user?.token,
-      ...headers,
-    },
-  });
-  const json = await res.json();
-  assert.equal(res.status, expected, JSON.stringify(json.error));
-  if (expected >= 400) assert.ok(json.error.code);
-  return json;
-}
+import { call, payment } from "./util/http.mjs";
 test("Day 1 HTTP contract", async (t) => {
   const near = { lat: 17, lng: 78 };
   const {
@@ -58,22 +43,7 @@ test("Day 1 HTTP contract", async (t) => {
     secret = process.env.WEBHOOK_SECRET,
     age = 0,
   ) {
-    const body = {
-      id: event,
-      type: "payment.succeeded",
-      data: { order_id, amount },
-    };
-    const ts = Math.floor(Date.now() / 1000) - age;
-    const mac = createHmac("sha256", secret)
-      .update(ts + "." + JSON.stringify(body))
-      .digest("hex");
-    return call(
-      "payments/webhook",
-      body,
-      null,
-      { "X-Signature": "t=" + ts + ",v1=" + mac },
-      expected,
-    );
+    return payment(order_id, expected, amount, event, secret, age);
   }
   await pay(401, id, 500, "wrong");
   await pay(401, id, 500, undefined, 301);

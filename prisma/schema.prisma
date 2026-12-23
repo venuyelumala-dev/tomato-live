@@ -24,6 +24,8 @@ enum Status {
 }
 
 model Actor {
+  offers     Offer[]
+  used       Int     @default(0)
   id         String  @id @default(uuid())
   role       Role
   lat        Float
@@ -35,6 +37,7 @@ model Actor {
 }
 
 model Order {
+  offers        Offer[]
   id            String       @id @default(uuid())
   customer_id   String
   customer      Actor        @relation("customer", fields: [customer_id], references: [id])
@@ -65,7 +68,29 @@ model Payment {
 }
 
 model DispatchJob {
+  due        DateTime @default(now()) @db.Timestamptz(3)
   order_id   String   @id
   order      Order    @relation(fields: [order_id], references: [id])
   created_at DateTime @default(now())
+
+  @@index([due])
+}
+
+enum OfferState {
+  PENDING
+  ACCEPTED
+  EXPIRED
+}
+
+model Offer {
+  offer_id   String     @id @default(uuid())
+  rider_id   String
+  rider      Actor      @relation(fields: [rider_id], references: [id])
+  order_id   String
+  order      Order      @relation(fields: [order_id], references: [id])
+  state      OfferState @default(PENDING)
+  expires_at DateTime   @default(dbgenerated("(clock_timestamp() + '00:00:30'::interval)")) @db.Timestamptz(3)
+
+  @@index([rider_id, state])
+  @@index([order_id])
 }

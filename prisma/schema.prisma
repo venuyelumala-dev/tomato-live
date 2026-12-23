@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum Status {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+model Actor {
+  id         String  @id @default(uuid())
+  role       Role
+  lat        Float
+  lng        Float
+  capacity   Int?
+  purchases  Order[] @relation("customer")
+  sales      Order[] @relation("restaurant")
+  deliveries Order[] @relation("rider")
+}
+
+model Order {
+  id            String       @id @default(uuid())
+  customer_id   String
+  customer      Actor        @relation("customer", fields: [customer_id], references: [id])
+  restaurant_id String
+  restaurant    Actor        @relation("restaurant", fields: [restaurant_id], references: [id])
+  rider_id      String?
+  rider         Actor?       @relation("rider", fields: [rider_id], references: [id])
+  key           String
+  hash          String
+  total         Int
+  delivery      Json
+  status        Status       @default(PLACED)
+  paid_at       DateTime?
+  created_at    DateTime     @default(now())
+  updated_at    DateTime     @updatedAt
+  event         Payment?
+  dispatch      DispatchJob?
+
+  @@unique([customer_id, key])
+  @@index([status])
+}
+
+model Payment {
+  id       String @id
+  order_id String @unique
+  order    Order  @relation(fields: [order_id], references: [id])
+  amount   Int
+}
+
+model DispatchJob {
+  order_id   String   @id
+  order      Order    @relation(fields: [order_id], references: [id])
+  created_at DateTime @default(now())
+}

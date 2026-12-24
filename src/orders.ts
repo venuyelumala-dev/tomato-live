@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiHeader } from "@nestjs/swagger";
 import { Status, Role, Order } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { Db, Auth, Current, Principal, authorize } from "./core";
+import { Tracking } from "./tracking";
 import { CreateOrder, Change } from "./dto";
 
 const rules: Partial<Record<Status, [Status[], Role[]]>> = {
@@ -35,7 +36,10 @@ function view({ hash, key, ...order }: Order) {
 @ApiBearerAuth()
 @UseGuards(Auth)
 export class Orders {
-  constructor(private db: Db) {}
+  constructor(
+    private db: Db,
+    private tracking: Tracking,
+  ) {}
   @Post()
   @ApiHeader({ name: "Idempotency-Key", required: true })
   async create(
@@ -101,7 +105,7 @@ export class Orders {
     @Body() body: Change,
   ) {
     const status = body.status;
-    return this.db.$transaction(async (tx) => {
+    const changed = await this.db.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id } });
       authorize(user, order);
       const rule = rules[status];
@@ -125,5 +129,10 @@ export class Orders {
         await tx.dispatchJob.create({ data: { order_id: id } });
       return view(await tx.order.findUniqueOrThrow({ where: { id } }));
     });
+    await this.tracking.publish(id, {
+      type: "status",
+      ...(await this.tracking.snapshot(changed)),
+    });
+    return changed;
   }
 }

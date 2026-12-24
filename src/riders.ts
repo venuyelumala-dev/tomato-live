@@ -20,6 +20,7 @@ import {
   ApiProperty,
 } from "@nestjs/swagger";
 import { SignedIdentity, Current, Principal, Db } from "./core";
+import { Tracking } from "./tracking";
 import { GeoPoint } from "./dto";
 import { Locations } from "./locations";
 
@@ -48,6 +49,7 @@ export class Riders {
   constructor(
     private db: Db,
     private locations: Locations,
+    private tracking: Tracking,
   ) {}
 
   @Post("location")
@@ -70,6 +72,7 @@ export class Riders {
     // Redis only. A ping cannot grant dispatch eligibility: the worker also
     // checks the current database role and available capacity under lock.
     await this.locations.update(id, point);
+    await this.tracking.location(id, point);
     return { ok: true };
   }
 
@@ -116,7 +119,7 @@ export class Riders {
       throw new ConflictException("Send a new location before accepting");
 
     const orderId = offer.order_id;
-    return this.db.$transaction(async (tx) => {
+    const assigned = await this.db.$transaction(async (tx) => {
       // Acquire the same queue row as the worker before touching the offer.
       // Recheck the actual database clock *after* waiting for that lock.
       const jobs = await tx.$queryRaw<{ order_id: string }[]>`
@@ -138,5 +141,13 @@ export class Riders {
       await tx.dispatchJob.delete({ where: { order_id: orderId } });
       return { order_id: orderId, rider_id: id, offer_id: offerId };
     });
+    const order = await this.db.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+    await this.tracking.publish(orderId, {
+      type: "status",
+      ...(await this.tracking.snapshot(order)),
+    });
+    return assigned;
   }
 }

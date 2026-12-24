@@ -58,6 +58,7 @@ model Order {
 
   @@unique([customer_id, key])
   @@index([status])
+  @@index([rider_id, status])
 }
 
 model Payment {

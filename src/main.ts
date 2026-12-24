@@ -18,6 +18,8 @@ import { Role } from "@prisma/client";
 import { Auth, Db, SignedIdentity } from "./core";
 import { DispatchWorker } from "./dispatch";
 import { Locations } from "./locations";
+import { SupportController, SupportTools } from "./support";
+import { Tracking, TrackingController } from "./tracking";
 import { Riders } from "./riders";
 import { Orders } from "./orders";
 import { Payments } from "./payments";
@@ -77,8 +79,23 @@ class Setup {
       signOptions: { expiresIn: "24h" },
     }),
   ],
-  controllers: [Setup, Orders, Payments, Riders],
-  providers: [Db, SignedIdentity, Auth, Locations, DispatchWorker],
+  controllers: [
+    Setup,
+    Orders,
+    Payments,
+    Riders,
+    TrackingController,
+    SupportController,
+  ],
+  providers: [
+    Db,
+    SignedIdentity,
+    Auth,
+    Locations,
+    DispatchWorker,
+    Tracking,
+    SupportTools,
+  ],
 })
 class App {}
 async function start() {

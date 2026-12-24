@@ -19,8 +19,7 @@ import {
   ApiTags,
   ApiProperty,
 } from "@nestjs/swagger";
-import { Actor } from "@prisma/client";
-import { Auth, Current, Db } from "./core";
+import { SignedIdentity, Current, Principal, Db } from "./core";
 import { GeoPoint } from "./dto";
 import { Locations } from "./locations";
 
@@ -37,13 +36,13 @@ class Assignment extends OfferRef {
   @ApiProperty({ format: "uuid" }) rider_id!: string;
 }
 
-function requireRider(user: Actor, id: string) {
+function requireRider(user: Principal, id: string) {
   if (user.role !== "RIDER" || id !== user.id) throw new ForbiddenException();
 }
 
 @ApiTags("Riders")
 @ApiBearerAuth()
-@UseGuards(Auth)
+@UseGuards(SignedIdentity)
 @Controller("api/riders/:id")
 export class Riders {
   constructor(
@@ -63,11 +62,13 @@ export class Riders {
     },
   })
   async location(
-    @Current() user: Actor,
+    @Current() user: Principal,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() point: GeoPoint,
   ) {
     requireRider(user, id);
+    // Redis only. A ping cannot grant dispatch eligibility: the worker also
+    // checks the current database role and available capacity under lock.
     await this.locations.update(id, point);
     return { ok: true };
   }
@@ -77,11 +78,15 @@ export class Riders {
     summary: "List pending offers before their 30-second deadline",
   })
   @ApiOkResponse({ type: OfferList })
-  async offers(@Current() user: Actor, @Param("id", ParseUUIDPipe) id: string) {
+  async offers(
+    @Current() user: Principal,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
     requireRider(user, id);
     const offers = await this.db.$queryRaw<OfferRef[]>`
-      SELECT offer_id, order_id FROM "Offer"
-      WHERE rider_id = ${id} AND state = 'PENDING' AND expires_at > clock_timestamp()
+      SELECT f.offer_id, f.order_id FROM "Offer" f
+      JOIN "Actor" a ON a.id = f.rider_id AND a.role = 'RIDER'
+      WHERE f.rider_id = ${id} AND state = 'PENDING' AND expires_at > clock_timestamp()
       ORDER BY expires_at, offer_id`;
     return { offers };
   }
@@ -96,16 +101,15 @@ export class Riders {
     description: "Offline rider, expired offer or order already assigned",
   })
   async accept(
-    @Current() user: Actor,
+    @Current() user: Principal,
     @Param("id", ParseUUIDPipe) id: string,
     @Param("offerId", ParseUUIDPipe) offerId: string,
   ) {
     requireRider(user, id);
     const offer = await this.db.offer.findUnique({
-      where: { offer_id: offerId },
+      where: { offer_id: offerId, rider_id: id, rider: { role: "RIDER" } },
     });
-    if (!offer || offer.rider_id !== id)
-      throw new NotFoundException("Offer not found");
+    if (!offer) throw new NotFoundException("Offer not found");
     if (offer.state !== "PENDING")
       throw new ConflictException("Offer is no longer pending");
     if (!(await this.locations.online(id)))

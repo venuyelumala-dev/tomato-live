@@ -57,3 +57,11 @@ With the API running, `npm test` runs the Day 1 contract, location validation, p
 ## Deployment
 
 Build with docker build -t tomato-live . and supply DATABASE_URL, REDIS_URL, JWT_SECRET, WEBHOOK_SECRET, PORT and EVAL_ENABLED at runtime. The image runs migrations before startup. Use isolated evaluation infrastructure with the brief's test secret and enabled actor creation. Disable evaluation and replace test secrets for any other deployment. Never expose the local Compose database credentials publicly.
+
+## Evaluation workload
+
+Run `npm run test:eval` against an isolated stack with `EVAL_ENABLED=true` and the test webhook secret. Set `PORT`, `DATABASE_URL` and `REDIS_URL` for the target. The script creates 20 restaurants, 300 customers and 100 riders through `/api/eval/actors`. It sends five-second location pings and polls offers every two seconds. It creates and pays 300 orders through HTTP, advances each to READY and accepts offers through the rider API over 120 seconds. It completes trips to release capacity. `--audit-db` reconciles accepted offers, assignments, capacity and queue entries after the run. Run `npm run simulate -- --orders 300 --riders 100 --duration 120 --audit-db --out evaluation-run.json` to save detailed timings. The optional SQL audit requires access to the same test database.
+
+A local run on 2026-12-24 used the isolated `tomato_check` database and Redis database 10 on a container limited to two CPU cores. It had 300 of 300 orders accepted by 115.3 seconds, zero duplicate assignments, zero capacity violations, zero request failures and 300 verified deliveries after a 12.8-second drain. READY request to offer discovery had p50 1.30 seconds and p95 2.16 seconds. The result is in `evaluation-run.json`. This is one local run, not a hosted evaluation result. The previous 42.9-second result used direct database seeding, so use this full API run for the walkthrough.
+
+The run deliberately begins its last order wave before the two-minute mark. All 300 orders are READY and accepted within the window. The timer measures offer discovery and acceptance separately. Each order has one accepted offer, confirmed from PostgreSQL after completion.

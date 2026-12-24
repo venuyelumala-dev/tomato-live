@@ -13,9 +13,9 @@ import {
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { JwtModule, JwtService } from "@nestjs/jwt";
-import { randomUUID } from "node:crypto";
+import { createSecretKey, randomUUID } from "node:crypto";
 import { Role } from "@prisma/client";
-import { Auth, Db } from "./core";
+import { Auth, Db, SignedIdentity } from "./core";
 import { DispatchWorker } from "./dispatch";
 import { Locations } from "./locations";
 import { Riders } from "./riders";
@@ -72,12 +72,13 @@ class Setup {
 @Module({
   imports: [
     JwtModule.register({
-      secret: process.env.JWT_SECRET,
+      // Parse the HS256 key once. Each request still verifies its signature and expiry.
+      secret: createSecretKey(Buffer.from(process.env.JWT_SECRET!)),
       signOptions: { expiresIn: "24h" },
     }),
   ],
   controllers: [Setup, Orders, Payments, Riders],
-  providers: [Db, Auth, Locations, DispatchWorker],
+  providers: [Db, SignedIdentity, Auth, Locations, DispatchWorker],
 })
 class App {}
 async function start() {

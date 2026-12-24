@@ -3,6 +3,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { Db } from "./core";
 import { Locations } from "./locations";
@@ -91,30 +92,21 @@ export class DispatchWorker {
         if (err instanceof ServiceUnavailableException) return [];
         throw err;
       });
-      const rider = ids.length
-        ? await this.reserve(tx, job.order_id, ids)
-        : null;
-      if (!rider) {
+      if (ids.length) await this.reserveAndOffer(tx, job.order_id, ids);
+      else
         await tx.$executeRaw`UPDATE "DispatchJob" SET due = clock_timestamp() + interval '1 second'
-          WHERE order_id = ${job.order_id}`;
-        return true;
-      }
-      const offer = await tx.offer.create({
-        data: { order_id: job.order_id, rider_id: rider.id },
-      });
-      await tx.dispatchJob.update({
-        where: { order_id: job.order_id },
-        data: { due: offer.expires_at },
-      });
+        WHERE order_id = ${job.order_id}`;
       return true;
     });
   }
 
-  private async reserve(tx: Tx, orderId: string, ids: string[]) {
+  private async reserveAndOffer(tx: Tx, orderId: string, ids: string[]) {
     // Preserve GEOSEARCH's distance ranking among untried riders. After all
     // have timed out, retry least recently offered first, with a short cooldown.
     // Wait for the nearest rider's row and recheck capacity under the lock.
-    const [rider] = await tx.$queryRaw<{ id: string }[]>`
+    // Pipe each RETURNING row directly to the next write. The job stays
+    // locked but we only need one round trip to reserve, offer and schedule.
+    await tx.$executeRaw`
       WITH candidate AS (
         SELECT a.id
         FROM unnest(${ids}::text[]) WITH ORDINALITY AS nearby(id, rank)
@@ -127,10 +119,17 @@ export class DispatchWorker {
           AND (last_timeout IS NULL OR last_timeout <= statement_timestamp() - interval '30 seconds')
         ORDER BY last_timeout NULLS FIRST, nearby.rank
         LIMIT 1 FOR NO KEY UPDATE OF a
+      ), reserved AS (
+        UPDATE "Actor" a SET used = a.used + 1 FROM candidate
+        WHERE a.id = candidate.id AND a.used < a.capacity
+        RETURNING a.id
+      ), offered AS (
+        INSERT INTO "Offer" (offer_id,order_id,rider_id)
+        SELECT ${randomUUID()}, ${orderId}, id FROM reserved
+        RETURNING expires_at
       )
-      UPDATE "Actor" a SET used = a.used + 1 FROM candidate
-      WHERE a.id = candidate.id AND a.used < a.capacity
-      RETURNING a.id`;
-    return rider;
+      UPDATE "DispatchJob" SET due = COALESCE(
+        (SELECT expires_at FROM offered), clock_timestamp() + interval '1 second'
+      ) WHERE order_id = ${orderId}`;
   }
 }

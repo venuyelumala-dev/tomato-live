@@ -7,7 +7,9 @@
     "build": "prisma generate && tsc",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "migrate": "prisma migrate deploy",
-    "test:burst": "node --env-file=.env test/stress/burst.mjs"
+    "test:burst": "node --env-file=.env test/stress/burst.mjs",
+    "simulate": "node --env-file-if-exists=.env scripts/simulate.mjs",
+    "test:eval": "npm run simulate -- --riders 100 --orders 300 --duration 120 --audit-db"
   },
   "keywords": [],
   "author": "",

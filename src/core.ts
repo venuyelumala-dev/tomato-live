@@ -8,39 +8,60 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { PrismaClient, Actor, Order } from "@prisma/client";
+import { PrismaClient, Actor, Order, Role } from "@prisma/client";
 @Injectable()
 export class Db extends PrismaClient {}
+export type Principal = Pick<Actor, "id" | "role">;
 export const Current = createParamDecorator(
   (_, ctx) => ctx.switchToHttp().getRequest().actor,
 );
 @Injectable()
-export class Auth implements CanActivate {
-  constructor(
-    private jwt: JwtService,
-    private db: Db,
-  ) {}
-  async canActivate(ctx: ExecutionContext) {
+export class SignedIdentity implements CanActivate {
+  constructor(private jwt: JwtService) {}
+
+  canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest();
-    let sub: string;
     try {
       const token = /^Bearer (\S+)$/i.exec(
         req.headers.authorization || "",
       )?.[1];
       if (!token) throw Error();
-      const payload = this.jwt.verify(token, { algorithms: ["HS256"] });
-      if (typeof payload.sub !== "string" || !payload.exp) throw Error();
-      sub = payload.sub;
+      const { sub, exp, role } = this.jwt.verify(token, {
+        algorithms: ["HS256"],
+      });
+      if (
+        typeof sub !== "string" ||
+        !exp ||
+        !Object.values(Role).includes(role)
+      )
+        throw Error();
+      req.actor = { id: sub, role };
     } catch {
       throw new UnauthorizedException();
     }
-    req.actor = await this.db.actor.findUnique({ where: { id: sub } });
-    if (!req.actor) throw new UnauthorizedException();
+    return true;
+  }
+}
+
+@Injectable()
+export class Auth implements CanActivate {
+  constructor(
+    private signed: SignedIdentity,
+    private db: Db,
+  ) {}
+  async canActivate(ctx: ExecutionContext) {
+    this.signed.canActivate(ctx);
+    const { actor } = ctx.switchToHttp().getRequest();
+    const current = await this.db.actor.findUnique({
+      where: { id: actor.id },
+      select: { role: true },
+    });
+    if (current?.role !== actor.role) throw new UnauthorizedException();
     return true;
   }
 }
 export function authorize(
-  actor: Actor,
+  actor: Principal,
   order: Order | null,
 ): asserts order is Order {
   if (!order) throw new NotFoundException();

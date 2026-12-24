@@ -12,9 +12,9 @@ import {
   BadRequestException,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiHeader } from "@nestjs/swagger";
-import { Actor, Status, Role, Order } from "@prisma/client";
+import { Status, Role, Order } from "@prisma/client";
 import { createHash } from "node:crypto";
-import { Db, Auth, Current, authorize } from "./core";
+import { Db, Auth, Current, Principal, authorize } from "./core";
 import { CreateOrder, Change } from "./dto";
 
 const rules: Partial<Record<Status, [Status[], Role[]]>> = {
@@ -39,7 +39,7 @@ export class Orders {
   @Post()
   @ApiHeader({ name: "Idempotency-Key", required: true })
   async create(
-    @Current() user: Actor,
+    @Current() user: Principal,
     @Headers("idempotency-key") key: string,
     @Body() input: CreateOrder,
   ) {
@@ -86,14 +86,17 @@ export class Orders {
     return view(order);
   }
   @Get(":id")
-  async read(@Current() user: Actor, @Param("id", ParseUUIDPipe) id: string) {
+  async read(
+    @Current() user: Principal,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
     const order = await this.db.order.findUnique({ where: { id } });
     authorize(user, order);
     return view(order);
   }
   @Post(":id/status")
   async change(
-    @Current() user: Actor,
+    @Current() user: Principal,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: Change,
   ) {

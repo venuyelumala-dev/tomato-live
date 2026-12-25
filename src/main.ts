@@ -24,6 +24,7 @@ import { Riders } from "./riders";
 import { Orders } from "./orders";
 import { Payments } from "./payments";
 import { Actors } from "./dto";
+import { DispatchExplainer } from "./ops";
 
 if ((process.env.JWT_SECRET?.length ?? 0) < 32 || !process.env.WEBHOOK_SECRET)
   throw Error("Configure JWT_SECRET (32+ characters) and WEBHOOK_SECRET");
@@ -89,6 +90,7 @@ class Setup {
     Riders,
     TrackingController,
     SupportController,
+    DispatchExplainer,
   ],
   providers: [
     Db,

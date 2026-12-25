@@ -97,3 +97,19 @@ hosted SQL audit. The earlier passing local benchmark remains separate evidence.
 Submission still requires a passing hosted 300-order run. Free service sleep and limited
 CPU also remain deployment constraints. The current demo must not be described as
 meeting the official performance requirement.
+
+## Ops Dispatch Explainer
+
+`GET /api/ops/orders/{id}/dispatch-explain` requires an admin JWT. It diagnoses
+waiting orders using current queue, offer, location and capacity records. The response
+includes `reason`, `suggested_action`, queue due time, nearby online rider counts,
+remaining offer seconds and offer history. Reasons distinguish unavailable riders,
+full capacity, a pending reply, overdue expiry processing, missing queue jobs and
+an assigned rider who has gone offline.
+
+For the walkthrough, create a READY order with no online rider and inspect the
+explanation. Send a rider location, inspect the pending offer countdown, then accept
+and inspect the assigned result. Use `scripts/admin.cjs` from a trusted environment
+to issue the admin JWT. The endpoint is read-only and makes no AI calls.
+Observations may change concurrently and are not a historical reconstruction of
+rider distances. `test/ops.mjs` verifies authorization and the main explanation flow.

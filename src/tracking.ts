@@ -51,6 +51,7 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
   private pub = new Redis(process.env.REDIS_URL!, { lazyConnect: true });
   private sub = new Redis(process.env.REDIS_URL!, { lazyConnect: true });
   private listeners = new Map<string, Set<(event: any) => void>>();
+  private restaurants = new Map<string, Promise<Point>>();
   constructor(private db: Db) {}
   async onModuleInit() {
     await Promise.all([this.pub.connect(), this.sub.connect()]);
@@ -86,15 +87,29 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
     const raw = await this.pub.get("tomato:{riders}:position:" + id);
     return raw ? JSON.parse(raw) : null;
   }
+  private restaurant(id: string): Promise<Point> {
+    let point = this.restaurants.get(id);
+    if (!point) {
+      point = this.db.actor
+        .findUniqueOrThrow({
+          where: { id },
+          select: { lat: true, lng: true },
+        })
+        .catch((error) => {
+          this.restaurants.delete(id);
+          throw error;
+        });
+      this.restaurants.set(id, point);
+    }
+    return point;
+  }
   async snapshot(
     order: Pick<
       Order,
       "id" | "status" | "rider_id" | "restaurant_id" | "delivery"
     >,
   ) {
-    const restaurant = await this.db.actor.findUniqueOrThrow({
-      where: { id: order.restaurant_id },
-    });
+    const restaurant = await this.restaurant(order.restaurant_id);
     const position = order.rider_id
       ? await this.riderPosition(order.rider_id)
       : null;
@@ -109,16 +124,19 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
   async location(riderId: string, point: Point) {
     const orders = await this.db.order.findMany({
       where: { rider_id: riderId, status: { in: ["READY", "PICKED_UP"] } },
-      include: { restaurant: true },
     });
     await Promise.all(
-      orders.map((order) =>
+      orders.map(async (order) =>
         this.publish(order.id, {
           type: "location",
           order_id: order.id,
           status: order.status,
           location: point,
-          eta_seconds: eta(order, point, order.restaurant),
+          eta_seconds: eta(
+            order,
+            point,
+            await this.restaurant(order.restaurant_id),
+          ),
         }),
       ),
     );

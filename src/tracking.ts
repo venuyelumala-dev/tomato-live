@@ -124,6 +124,12 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
   async location(riderId: string, point: Point) {
     const orders = await this.db.order.findMany({
       where: { rider_id: riderId, status: { in: ["READY", "PICKED_UP"] } },
+      select: {
+        id: true,
+        status: true,
+        delivery: true,
+        restaurant_id: true,
+      },
     });
     await Promise.all(
       orders.map(async (order) =>

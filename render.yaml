@@ -2,7 +2,7 @@ services:
   - type: web
     name: tomato-live-api
     runtime: docker
-    plan: 1c-2g
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
@@ -28,11 +28,11 @@ services:
         value: "5"
   - type: keyvalue
     name: tomato-live-redis
-    plan: 256mb
+    plan: free
     ipAllowList: []
     maxmemoryPolicy: noeviction
 
 databases:
   - name: tomato-live-db
-    plan: 0.5c-1g
+    plan: free
     ipAllowList: []

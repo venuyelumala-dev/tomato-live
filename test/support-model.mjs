@@ -5,8 +5,8 @@ import { SupportController } from "../dist/support.js";
 test("model calls verified tools and cannot add an invented status", async () => {
   const controller = new SupportController(null);
   const oldFetch = globalThis.fetch,
-    oldKey = process.env.OPENAI_API_KEY;
-  process.env.OPENAI_API_KEY = "test-key";
+    oldKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "test-key";
   const facts = {
     status: "READY",
     eta: 180,
@@ -16,8 +16,14 @@ test("model calls verified tools and cannot add an invented status", async () =>
   const fallback = "Your order is ready. We are finding a rider.";
   let calls = 0;
   try {
-    globalThis.fetch = async (_, init) => {
+    globalThis.fetch = async (url, init) => {
+      assert.equal(
+        url,
+        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      );
+      assert.equal(init.headers.Authorization, "Bearer test-key");
       const body = JSON.parse(init.body);
+      assert.equal(body.model, "gemma-4-31b-it");
       calls++;
       assert.equal(body.messages[0].role, "system");
       if (calls % 2) {
@@ -89,7 +95,7 @@ test("model calls verified tools and cannot add an invented status", async () =>
     );
   } finally {
     globalThis.fetch = oldFetch;
-    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = oldKey;
+    if (oldKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = oldKey;
   }
 });

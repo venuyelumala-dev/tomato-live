@@ -18,6 +18,10 @@ services:
         generateValue: true
       - key: WEBHOOK_SECRET
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemma-4-31b-it
       - key: EVAL_ENABLED
         value: "true"
       - key: DISPATCH_RADIUS_KM

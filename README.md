@@ -1,6 +1,6 @@
 # Tomato Live • Orders and dispatch
 
-NestJS API with PostgreSQL and Prisma. Node 24 and Docker Compose required.
+NestJS API with PostgreSQL. Postgres.js serves runtime queries; Prisma manages schema migrations and database audits. Node 24 and Docker Compose required.
 The API and an asynchronous dispatch worker run in one NestJS process. PostgreSQL stores orders, queue entries and reservations. Redis 7 stores live locations.
 
 ## Local setup
@@ -77,3 +77,23 @@ The ETA uses Haversine distance, a 1.3 road multiplier, 22 km/h average speed, a
 Set `GEMINI_API_KEY` to use Gemma 4 through the Gemini API's OpenAI-compatible endpoint. The default model is `gemma-4-31b-it`; set `GEMINI_MODEL` to override it. The model must call the restricted tools first and choose from server-created answers based on the order facts. Any other answer falls back to the grounded deterministic response. The same fallback applies if the key is absent or the provider fails. A transient HTTP 429 or 503 is retried once, within a 45-second overall budget. `test/support-model.mjs` verifies the tool-call flow with a mock provider, including invented-status rejection and provider failure. A live check confirmed that this model is available and supports function calling, while follow-up responses intermittently returned HTTP 503 or timed out. Grounded fallback remains necessary.
 
 Day 3 review fixed two edge cases. Completed orders are classified against the 45-minute target instead of automatically marked on time. The SSE gateway buffers live events while obtaining the initial snapshot, then sends that snapshot followed by the buffered events. `test/support-classifier.mjs` and `test/day3.mjs` verify these behaviours.
+
+
+## Day 4 verification
+
+The free Render demo is available at https://tomato-live-api-whcb.onrender.com/docs.
+Commit 8a60b03 reduces runtime database overhead and batches queue retries.
+All eight local integration and support tests pass, including concurrent assignment,
+capacity, payment replay, tracking, offer expiry and offline rider checks.
+
+The latest hosted run used 100 riders, capacity two, 300 orders, five-second movement
+scheduling, two-second offer polling and the original 94% arrival window. It assigned
+280 orders within 120 seconds and verified 293 deliveries after draining. No duplicate
+accepts or capacity violations were observed. Slow requests caused missed movement
+cadence and seven incomplete deliveries. The run failed the full evaluation gate.
+The result is in hosted-evaluation-final.json. This is an HTTP observation, without a
+hosted SQL audit. The earlier passing local benchmark remains separate evidence.
+
+Submission still requires a passing hosted 300-order run. Free service sleep and limited
+CPU also remain deployment constraints. The current demo must not be described as
+meeting the official performance requirement.

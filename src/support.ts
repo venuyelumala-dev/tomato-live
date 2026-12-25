@@ -38,7 +38,11 @@ export class SupportTools {
     return (await this.tracking.snapshot(order)).eta_seconds;
   }
   classifyDelay(order: Order, online: boolean) {
-    if (order.status === "DELIVERED") return "ON_TIME";
+    if (order.status === "DELIVERED")
+      return order.updated_at.getTime() - order.created_at.getTime() >
+        45 * 60_000
+        ? "DELIVERY_DELAY"
+        : "ON_TIME";
     if (
       order.status === "READY" &&
       !order.rider_id &&
@@ -83,7 +87,9 @@ export class SupportController {
           : reason === "RIDER_OFFLINE"
             ? "Your assigned rider has not sent a recent location update."
             : reason === "DELIVERY_DELAY"
-              ? "Your order is taking longer than the 45-minute target."
+              ? status === "DELIVERED"
+                ? "Your order was delivered after the 45-minute target."
+                : "Your order is taking longer than the 45-minute target."
               : reason === "ON_TIME"
                 ? "Your order has been delivered."
                 : `I cannot confirm a delay reason from the available order data. Your order is ${status.toLowerCase().replace("_", " ")}.`;

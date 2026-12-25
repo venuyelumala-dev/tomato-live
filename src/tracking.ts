@@ -145,24 +145,40 @@ export class TrackingController {
     if (!order) throw new NotFoundException();
     if (actor.role !== "ADMIN" && actor.id !== order.customer_id)
       throw new ForbiddenException();
+    // Register first and buffer events until the initial snapshot is written.
+    // A status change during the database read will then follow the snapshot.
+    const buffered: any[] = [];
+    let ready = false;
+    const send = (event: any) => {
+      if (!res.destroyed)
+        res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    };
+    const unsubscribe = this.tracking.subscribe(id, (event) =>
+      ready ? send(event) : buffered.push(event),
+    );
+    let snapshot: any;
+    try {
+      snapshot = await this.tracking.snapshot(order);
+    } catch (error) {
+      unsubscribe();
+      throw error;
+    }
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     });
-    const send = (event: any) => {
-      if (!res.destroyed)
-        res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-    };
-    const unsubscribe = this.tracking.subscribe(id, send);
     const heartbeat = setInterval(() => {
       if (!res.destroyed) res.write(": heartbeat\n\n");
     }, 15000);
-    req.on("close", () => {
+    const close = () => {
       clearInterval(heartbeat);
       unsubscribe();
-    });
-    send({ type: "snapshot", ...(await this.tracking.snapshot(order)) });
+    };
+    req.on("close", close);
+    send({ type: "snapshot", ...snapshot });
+    ready = true;
+    for (const event of buffered) send(event);
   }
 }

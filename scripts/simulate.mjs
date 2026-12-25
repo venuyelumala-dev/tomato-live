@@ -21,6 +21,7 @@ const { values: opts } = parseArgs({
     riders: { type: "string", default: "100" },
     duration: { type: "string", default: "120" },
     "poll-ms": { type: "string", default: "2000" },
+    "wave-span": { type: "string", default: "0.94" },
     "origin-lat": { type: "string", default: "17.38" },
     "origin-lng": { type: "string", default: "78.48" },
     out: { type: "string" },
@@ -31,12 +32,14 @@ const count = +opts.orders,
   fleet = +opts.riders,
   duration = +opts.duration * 1000,
   poll = +opts["poll-ms"],
+  waveSpan = +opts["wave-span"],
   originLat = +opts["origin-lat"],
   originLng = +opts["origin-lng"];
 assert.ok(
   [count, fleet, duration, poll].every((v) => Number.isSafeInteger(v) && v > 0),
 );
 assert.ok(duration >= 10000 && poll >= 250 && count <= 2000 && fleet <= 1000);
+assert.ok(Number.isFinite(waveSpan) && waveSpan > 0 && waveSpan < 1);
 assert.ok(
   Number.isFinite(originLat) &&
     Number.isFinite(originLng) &&
@@ -261,7 +264,7 @@ const progress = setInterval(
     }),
   15000,
 );
-// First through last wave span 94% of the window. Keep the last 6% for polling.
+// Keep a configurable tail for offer discovery and acceptance after the last wave.
 const waves = Math.ceil(count / 10);
 const accounts = [...customers];
 for (let i = accounts.length - 1; i > 0; i--) {
@@ -270,7 +273,7 @@ for (let i = accounts.length - 1; i > 0; i--) {
 }
 const launches = accounts.map(async (account, index) => {
   await until(
-    (duration * 0.94 * Math.floor(index / 10)) / Math.max(1, waves - 1),
+    (duration * waveSpan * Math.floor(index / 10)) / Math.max(1, waves - 1),
   );
   await tracked(() => checkout(index, account));
 });
@@ -299,6 +302,7 @@ const result = {
     restaurants,
     durationMs: duration,
     pollMs: poll,
+    waveSpan,
     origin: { lat: originLat, lng: originLng },
   },
   withinWindow: {

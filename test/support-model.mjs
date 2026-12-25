@@ -26,6 +26,7 @@ test("model calls verified tools and cannot add an invented status", async () =>
       assert.equal(body.model, "gemma-4-31b-it");
       calls++;
       assert.equal(body.messages[0].role, "system");
+      assert.ok(body.messages[0].content.includes(fallback));
       if (calls % 2) {
         assert.equal(body.tool_choice, "required");
         return {
@@ -93,6 +94,52 @@ test("model calls verified tools and cannot add an invented status", async () =>
       await controller.modelAnswer("where is my order?", facts, fallback),
       fallback,
     );
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = oldKey;
+  }
+});
+
+test("temporary provider failure retries once", async () => {
+  const controller = new SupportController(null);
+  const oldFetch = globalThis.fetch;
+  const oldKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "test-key";
+  let calls = 0;
+  try {
+    globalThis.fetch = async () => {
+      calls++;
+      if (calls === 1) return { ok: false, status: 503 };
+      if (calls === 2)
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  tool_calls: [
+                    { id: "t1", function: { name: "get_order_status" } },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [{ message: { content: "Your order is ready." } }],
+        }),
+      };
+    };
+    const answer = await controller.modelAnswer(
+      "where is my order?",
+      { status: "READY", eta: null, reason: "UNKNOWN", position: null },
+      "Your order is ready.",
+    );
+    assert.equal(answer, "Your order is ready.");
+    assert.equal(calls, 3);
   } finally {
     globalThis.fetch = oldFetch;
     if (oldKey === undefined) delete process.env.GEMINI_API_KEY;

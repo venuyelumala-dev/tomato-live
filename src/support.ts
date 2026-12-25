@@ -143,31 +143,46 @@ export class SupportController {
           },
         },
       }));
+      const deadline = Date.now() + 45000;
       const request = async (messages: any[], choice: any) => {
-        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
-          method: "POST",
-          headers: {
-            Authorization: "Bearer " + process.env.GEMINI_API_KEY,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: process.env.GEMINI_MODEL || "gemma-4-31b-it",
-            temperature: 0,
-            max_tokens: 140,
-            messages,
-            tools,
-            tool_choice: choice,
-          }),
-          signal: AbortSignal.timeout(4000),
-        });
-        if (!res.ok) throw Error("AI provider unavailable");
-        return ((await res.json()) as any).choices[0].message;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (Date.now() >= deadline) throw Error("AI provider timeout");
+          const res = await fetch(
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            {
+              method: "POST",
+              headers: {
+                Authorization: "Bearer " + process.env.GEMINI_API_KEY,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                model: process.env.GEMINI_MODEL || "gemma-4-31b-it",
+                temperature: 0,
+                max_tokens: 140,
+                messages,
+                tools,
+                tool_choice: choice,
+              }),
+              signal: AbortSignal.timeout(
+                Math.min(35000, Math.max(1, deadline - Date.now())),
+              ),
+            },
+          );
+          if (res.ok) return ((await res.json()) as any).choices[0].message;
+          if (attempt === 0 && [429, 503].includes(res.status)) {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            continue;
+          }
+          throw Error("AI provider unavailable");
+        }
       };
       const messages: any[] = [
         {
           role: "system",
           content:
-            "Answer the customer briefly. Use only tool results. Do not invent status, traffic, weather, restaurant problems, or an ETA. If evidence is missing, say so.",
+            "Call a tool first. Then reply with exactly one sentence from this JSON array, with identical wording and punctuation: " +
+            JSON.stringify(safeAnswers) +
+            " Use only tool results to choose. Do not add any other text.",
         },
         { role: "user", content: question },
       ];

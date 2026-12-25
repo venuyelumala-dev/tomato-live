@@ -25,7 +25,7 @@ export class SupportTools {
     private tracking: Tracking,
   ) {}
   async getOrderStatus(id: string, actor: Principal) {
-    const order = await this.db.order.findUnique({ where: { id } });
+    const order = await this.db.orderById(id);
     if (!order) throw new NotFoundException();
     if (actor.role !== "ADMIN" && actor.id !== order.customer_id)
       throw new ForbiddenException();

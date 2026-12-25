@@ -36,7 +36,7 @@ class Setup {
   ) {}
   @Get("health")
   async health() {
-    await Promise.all([this.db.$queryRaw`SELECT 1`, this.locations.health()]);
+    await Promise.all([this.db.sql`SELECT 1`, this.locations.health()]);
     return { ok: true };
   }
   @Post("api/eval/actors")
@@ -48,20 +48,23 @@ class Setup {
         id: randomUUID(),
         lat: input.near.lat,
         lng: input.near.lng,
-        ...(role === "RIDER" ? { capacity: input.rider_capacity } : {}),
+        capacity: role === "RIDER" ? input.rider_capacity : null,
       }));
     const data = [
       ...make("RIDER", input.riders),
       ...make("CUSTOMER", input.customers),
       ...make("RESTAURANT", input.restaurants),
     ];
-    if (data.length) await this.db.actor.createMany({ data });
+    if (data.length) {
+      const sql = this.db.sql;
+      await sql`INSERT INTO "Actor" ${sql(data, "id", "role", "lat", "lng", "capacity")}`;
+    }
     const tokens = (role: Role) =>
       data
         .filter((a) => a.role === role)
         .map(({ id, capacity }) => ({
           id,
-          capacity,
+          capacity: capacity ?? undefined,
           token: this.jwt.sign({ sub: id, role }),
         }));
     return {

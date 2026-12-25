@@ -8,9 +8,26 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { PrismaClient, Actor, Order, Role } from "@prisma/client";
+import { Actor, Order, Role } from "@prisma/client";
+import postgres from "postgres";
+
 @Injectable()
-export class Db extends PrismaClient {}
+export class Db {
+  // One bounded connection pool for HTTP requests and the queue worker.
+  readonly sql = postgres(process.env.DATABASE_URL!, {
+    max: 8,
+    connection: { timezone: "UTC" },
+  });
+
+  async orderById(id: string): Promise<Order | null> {
+    const [order] = await this.sql<Order[]>`SELECT * FROM "Order" WHERE id = ${id}`;
+    return order ?? null;
+  }
+
+  async onApplicationShutdown() {
+    await this.sql.end({ timeout: 5 });
+  }
+}
 export type Principal = Pick<Actor, "id" | "role">;
 export const Current = createParamDecorator(
   (_, ctx) => ctx.switchToHttp().getRequest().actor,
@@ -52,10 +69,7 @@ export class Auth implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
     this.signed.canActivate(ctx);
     const { actor } = ctx.switchToHttp().getRequest();
-    const current = await this.db.actor.findUnique({
-      where: { id: actor.id },
-      select: { role: true },
-    });
+    const [current] = await this.db.sql`SELECT role FROM "Actor" WHERE id = ${actor.id}`;
     if (current?.role !== actor.role) throw new UnauthorizedException();
     return true;
   }

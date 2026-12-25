@@ -20,6 +20,7 @@ import {
   ApiProperty,
 } from "@nestjs/swagger";
 import { SignedIdentity, Current, Principal, Db } from "./core";
+import { Order } from "@prisma/client";
 import { Tracking } from "./tracking";
 import { GeoPoint } from "./dto";
 import { Locations } from "./locations";
@@ -86,7 +87,7 @@ export class Riders {
     @Param("id", ParseUUIDPipe) id: string,
   ) {
     requireRider(user, id);
-    const offers = await this.db.$queryRaw<OfferRef[]>`
+    const offers = await this.db.sql<OfferRef[]>`
       SELECT f.offer_id, f.order_id FROM "Offer" f
       JOIN "Actor" a ON a.id = f.rider_id AND a.role = 'RIDER'
       WHERE f.rider_id = ${id} AND state = 'PENDING' AND expires_at > clock_timestamp()
@@ -109,45 +110,43 @@ export class Riders {
     @Param("offerId", ParseUUIDPipe) offerId: string,
   ) {
     requireRider(user, id);
-    const offer = await this.db.offer.findUnique({
-      where: { offer_id: offerId, rider_id: id, rider: { role: "RIDER" } },
-    });
+    const sql = this.db.sql;
+    const [offer] = await sql`
+      SELECT order_id, state FROM "Offer" f
+      JOIN "Actor" a ON a.id = f.rider_id AND a.role = 'RIDER'
+      WHERE offer_id = ${offerId} AND rider_id = ${id}`;
     if (!offer) throw new NotFoundException("Offer not found");
     if (offer.state !== "PENDING")
       throw new ConflictException("Offer is no longer pending");
     if (!(await this.locations.online(id)))
       throw new ConflictException("Send a new location before accepting");
 
-    const orderId = offer.order_id;
-    const assigned = await this.db.$transaction(async (tx) => {
-      // Acquire the same queue row as the worker before touching the offer.
-      // Recheck the actual database clock *after* waiting for that lock.
-      const jobs = await tx.$queryRaw<{ order_id: string }[]>`
+    const orderId: string = offer.order_id;
+    // Lock the queue row first, exactly as expiry does. The next statement
+    // checks the database clock after any lock wait, even under contention.
+    const order = await sql.begin(async (tx) => {
+      const jobs = await tx`
         SELECT order_id FROM "DispatchJob" WHERE order_id = ${orderId} FOR UPDATE`;
       if (!jobs.length) throw new ConflictException("Order already assigned");
-      const changed = await tx.$executeRaw`
-        UPDATE "Offer" SET state = 'ACCEPTED'
-        WHERE offer_id = ${offerId} AND rider_id = ${id} AND state = 'PENDING'
-          AND expires_at > clock_timestamp()`;
-      if (changed !== 1)
-        throw new ConflictException("Offer expired or already accepted");
-      const assigned = await tx.order.updateMany({
-        where: { id: orderId, status: "READY", rider_id: null },
-        data: { rider_id: id },
-      });
-      if (!assigned.count)
-        throw new ConflictException("Order no longer available");
-      // The reservation becomes an active delivery. It still consumes exactly one slot.
-      await tx.dispatchJob.delete({ where: { order_id: orderId } });
-      return { order_id: orderId, rider_id: id, offer_id: offerId };
-    });
-    const order = await this.db.order.findUniqueOrThrow({
-      where: { id: orderId },
+      const [assigned] = await tx<Order[]>`
+        WITH accepted AS (
+          UPDATE "Offer" SET state = 'ACCEPTED'
+          WHERE offer_id = ${offerId} AND rider_id = ${id} AND state = 'PENDING'
+            AND expires_at > clock_timestamp() RETURNING order_id
+        ), consumed AS (
+          DELETE FROM "DispatchJob" j USING accepted a
+          WHERE j.order_id = a.order_id RETURNING j.order_id
+        )
+        UPDATE "Order" o SET rider_id = ${id}, updated_at = clock_timestamp()
+        FROM consumed c WHERE o.id = c.order_id AND status = 'READY' AND rider_id IS NULL
+        RETURNING o.*`;
+      if (!assigned) throw new ConflictException("Offer expired or order unavailable");
+      return assigned;
     });
     await this.tracking.publish(orderId, {
       type: "status",
       ...(await this.tracking.snapshot(order)),
     });
-    return assigned;
+    return { order_id: orderId, rider_id: id, offer_id: offerId };
   }
 }

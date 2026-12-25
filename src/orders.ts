@@ -13,7 +13,7 @@ import {
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiHeader } from "@nestjs/swagger";
 import { Status, Role, Order } from "@prisma/client";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Db, Auth, Current, Principal, authorize } from "./core";
 import { Tracking } from "./tracking";
 import { CreateOrder, Change } from "./dto";
@@ -59,30 +59,16 @@ export class Orders {
     const hash = createHash("sha256")
       .update(JSON.stringify([restaurant_id, total, lat, lng]))
       .digest("hex");
-    if (
-      !(await this.db.actor.findFirst({
-        where: { id: restaurant_id, role: "RESTAURANT" },
-      }))
-    )
-      throw new BadRequestException("Invalid restaurant");
-    const order = await this.db.$transaction(async (tx) => {
-      await tx.order.createMany({
-        data: [
-          {
-            restaurant_id,
-            customer_id,
-            total,
-            delivery: { lat, lng },
-            key,
-            hash,
-          },
-        ],
-        skipDuplicates: true,
-      });
-      return tx.order.findUniqueOrThrow({
-        where: { customer_id_key: { customer_id, key } },
-      });
-    });
+    const sql = this.db.sql;
+    const [created] = await sql<Order[]>`
+      INSERT INTO "Order" (id, restaurant_id, customer_id, total, delivery, key, hash, updated_at)
+      SELECT ${randomUUID()}, id, ${customer_id}, ${total}, ${sql.json({lat, lng})}, ${key}, ${hash}, now()
+      FROM "Actor" WHERE id = ${restaurant_id} AND role = 'RESTAURANT'
+      ON CONFLICT (customer_id, key) DO NOTHING RETURNING *`;
+    // A concurrent insert that won the unique key is visible in the next snapshot.
+    const order = created ?? (await sql<Order[]>`
+      SELECT * FROM "Order" WHERE customer_id = ${customer_id} AND key = ${key}`)[0];
+    if (!order) throw new BadRequestException("Invalid restaurant");
     if (order.hash !== hash)
       throw new ConflictException(
         "Idempotency key reused with different payload",
@@ -94,7 +80,7 @@ export class Orders {
     @Current() user: Principal,
     @Param("id", ParseUUIDPipe) id: string,
   ) {
-    const order = await this.db.order.findUnique({ where: { id } });
+    const order = await this.db.orderById(id);
     authorize(user, order);
     return view(order);
   }
@@ -105,34 +91,36 @@ export class Orders {
     @Body() body: Change,
   ) {
     const status = body.status;
-    const changed = await this.db.$transaction(async (tx) => {
-      const order = await tx.order.findUnique({ where: { id } });
-      authorize(user, order);
-      const rule = rules[status];
-      if (!rule || !rule[0].includes(order.status))
-        throw new ConflictException("Illegal transition");
-      if (!rule[1].includes(user.role)) throw new ForbiddenException();
-      if (status === "ACCEPTED" && !order.paid_at)
-        throw new ConflictException("Payment required");
-      const result = await tx.order.updateMany({
-        where: { id, status: order.status, rider_id: order.rider_id },
-        data: { status },
-      });
-      if (!result.count) throw new ConflictException("Order changed");
-      // Only the winner of PICKED_UP -> DELIVERED can release this slot.
-      if (status === "DELIVERED")
-        await tx.actor.update({
-          where: { id: user.id },
-          data: { used: { decrement: 1 } },
-        });
-      if (status === "READY")
-        await tx.dispatchJob.create({ data: { order_id: id } });
-      return view(await tx.order.findUniqueOrThrow({ where: { id } }));
-    });
+    const order = await this.db.orderById(id);
+    authorize(user, order);
+    const rule = rules[status];
+    if (!rule || !rule[0].includes(order.status))
+      throw new ConflictException("Illegal transition");
+    if (!rule[1].includes(user.role)) throw new ForbiddenException();
+    if (status === "ACCEPTED" && !order.paid_at)
+      throw new ConflictException("Payment required");
+
+    // The conditional update elects one winner. Only its RETURNING row can
+    // enqueue dispatch or release capacity, all in the same atomic statement.
+    const [changed] = await this.db.sql<Order[]>`
+      WITH changed AS (
+        UPDATE "Order" SET status = ${status}, updated_at = clock_timestamp()
+        WHERE id = ${id} AND status = ${order.status}
+          AND rider_id IS NOT DISTINCT FROM ${order.rider_id}
+          AND (status <> 'PLACED' OR ${status}::"Status" <> 'ACCEPTED' OR paid_at IS NOT NULL)
+        RETURNING *
+      ), queued AS (
+        INSERT INTO "DispatchJob" (order_id) SELECT id FROM changed WHERE status = 'READY'
+      ), released AS (
+        UPDATE "Actor" a SET used = used - 1 FROM changed c
+        WHERE c.status = 'DELIVERED' AND a.id = c.rider_id
+      )
+      SELECT * FROM changed`;
+    if (!changed) throw new ConflictException("Order changed");
     await this.tracking.publish(id, {
       type: "status",
       ...(await this.tracking.snapshot(changed)),
     });
-    return changed;
+    return view(changed);
   }
 }

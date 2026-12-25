@@ -4,13 +4,11 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import { Prisma } from "@prisma/client";
 import { Db } from "./core";
 import { Locations } from "./locations";
 import { GeoPoint } from "./dto";
 
 type Job = GeoPoint & { order_id: string; offer_id: string | null };
-type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class DispatchWorker {
@@ -25,7 +23,7 @@ export class DispatchWorker {
   ) {}
 
   onApplicationBootstrap() {
-    this.schedule(0, 1);
+    this.schedule(0);
   }
 
   async beforeApplicationShutdown() {
@@ -34,88 +32,112 @@ export class DispatchWorker {
     await this.running;
   }
 
-  private schedule(delay: number, width: number) {
+  private schedule(delay: number) {
     if (this.stopped) return;
     this.timer = setTimeout(() => {
-      this.running = this.poll(width);
+      this.running = this.poll();
     }, delay);
   }
 
-  // One idle poll per 200 ms. Drain backlogs with up to four parallel claims.
-  private async poll(width: number) {
-    const results = await Promise.allSettled(
-      Array.from({ length: width }, () => this.claim()),
-    );
-    let busy = false;
-    let failed = false;
-    for (const result of results) {
-      if (result.status === "rejected") {
-        failed = true;
-        this.log.error(result.reason);
-      } else if (result.value) busy = true;
-    }
-    if (failed) this.schedule(1000, 1);
-    else if (busy) this.schedule(0, 4);
-    else this.schedule(200, 1);
-  }
-
-  private claim() {
-    return this.db.$transaction(async (tx) => {
-      // The durable queue row also serializes expiry with HTTP acceptance.
-      const [job] = await tx.$queryRaw<Job[]>`
+  private async poll() {
+    try {
+      // Read a bounded page without holding locks during Redis calls. Every
+      // write below must re-claim a still-due job before changing anything.
+      const jobs = await this.db.sql<Job[]>`
         SELECT j.order_id, r.lat, r.lng, f.offer_id
         FROM "DispatchJob" j
         JOIN "Order" o ON o.id = j.order_id
         JOIN "Actor" r ON r.id = o.restaurant_id
         LEFT JOIN "Offer" f ON f.order_id = j.order_id AND f.state = 'PENDING'
         WHERE j.due <= statement_timestamp() AND o.status = 'READY' AND o.rider_id IS NULL
-        ORDER BY j.due, j.order_id LIMIT 1 FOR UPDATE OF j SKIP LOCKED`;
-      if (!job) return false;
-      if (job.offer_id) {
-        // Release first, then claim the still-due job again to find the next rider.
-        // This way no transaction ever holds slots on two distinct riders.
-        const [expired] = await tx.$queryRaw<{ rider_id: string }[]>`
-          UPDATE "Offer" SET state = 'EXPIRED'
-          WHERE offer_id = ${job.offer_id} AND state = 'PENDING'
-            AND expires_at <= clock_timestamp() RETURNING rider_id`;
-        if (expired)
-          await tx.actor.update({
-            where: { id: expired.rider_id },
-            data: { used: { decrement: 1 } },
-          });
-        return true;
-      }
-
-      // On a Redis outage move this search to the back of the queue.
-      // Expiry uses only PostgreSQL and must continue releasing slots.
-      const ids = await this.locations.nearest(job).catch((err) => {
-        if (err instanceof ServiceUnavailableException) return [];
-        throw err;
-      });
-      if (ids.length) await this.reserveAndOffer(tx, job.order_id, ids);
-      else
-        await tx.$executeRaw`UPDATE "DispatchJob" SET due = clock_timestamp() + interval '1 second'
-        WHERE order_id = ${job.order_id}`;
-      return true;
-    });
+        ORDER BY j.due, j.order_id LIMIT 64`;
+      if (jobs.length) await this.dispatch(jobs);
+      this.schedule(jobs.length ? 0 : 200);
+    } catch (err) {
+      this.log.error(err);
+      this.schedule(1000);
+    }
   }
 
-  private async reserveAndOffer(tx: Tx, orderId: string, ids: string[]) {
+  private async dispatch(jobs: Job[]) {
+    // Orders at one pickup point can share a proximity search in this page.
+    // Capacity is always checked individually under the PostgreSQL rider lock.
+    const searches = new Map<string, Promise<string[]>>();
+    const empty: string[] = [];
+    const work: (() => Promise<void>)[] = [];
+    for (const job of jobs) {
+      if (job.offer_id) {
+        work.push(() => this.expire(job));
+        continue;
+      }
+      const key = job.lat + "," + job.lng;
+      if (!searches.has(key)) {
+        searches.set(key, this.locations.nearest(job).catch((err) => {
+          if (err instanceof ServiceUnavailableException) return [];
+          throw err;
+        }));
+      }
+      const search = searches.get(key)!;
+      work.push(async () => {
+        const ids = await search;
+        if (ids.length) await this.reserveAndOffer(job.order_id, ids);
+        else empty.push(job.order_id);
+      });
+    }
+
+    // Leave pool capacity for HTTP requests. Each claim holds at most one rider.
+    const queue = work.values();
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (const claim of queue) await claim();
+    }));
+    if (empty.length) {
+      const sql = this.db.sql;
+      await sql`
+        WITH waiting AS (
+          SELECT order_id FROM "DispatchJob"
+          WHERE order_id = ANY(${sql.array(empty)}::text[]) AND due <= statement_timestamp()
+          ORDER BY order_id FOR UPDATE SKIP LOCKED
+        )
+        UPDATE "DispatchJob" j SET due = clock_timestamp() + interval '1 second'
+        FROM waiting w WHERE j.order_id = w.order_id`;
+    }
+  }
+
+  private async expire(job: Job) {
+    // Keep the job due for the next search. Only the winner can release the slot.
+    await this.db.sql`
+      WITH locked AS (
+        SELECT order_id FROM "DispatchJob" WHERE order_id = ${job.order_id}
+          AND due <= statement_timestamp() FOR UPDATE SKIP LOCKED
+      ), expired AS (
+        UPDATE "Offer" f SET state = 'EXPIRED' FROM locked j
+        WHERE f.order_id = j.order_id AND f.offer_id = ${job.offer_id}
+          AND f.state = 'PENDING' AND f.expires_at <= clock_timestamp()
+        RETURNING f.rider_id
+      )
+      UPDATE "Actor" a SET used = used - 1 FROM expired e WHERE a.id = e.rider_id`;
+  }
+
+  private async reserveAndOffer(orderId: string, ids: string[]) {
     // Preserve GEOSEARCH's distance ranking among untried riders. After all
     // have timed out, retry least recently offered first, with a short cooldown.
     // Wait for the nearest rider's row and recheck capacity under the lock.
     // Pipe each RETURNING row directly to the next write. The job stays
     // locked but we only need one round trip to reserve, offer and schedule.
-    await tx.$executeRaw`
-      WITH candidate AS (
+    const sql = this.db.sql;
+    await sql`
+      WITH locked AS (
+        SELECT order_id FROM "DispatchJob" WHERE order_id = ${orderId}
+          AND due <= statement_timestamp() FOR UPDATE SKIP LOCKED
+      ), candidate AS (
         SELECT a.id
-        FROM unnest(${ids}::text[]) WITH ORDINALITY AS nearby(id, rank)
+        FROM unnest(${sql.array(ids)}::text[]) WITH ORDINALITY AS nearby(id, rank)
         JOIN "Actor" a ON a.id = nearby.id
         LEFT JOIN (
           SELECT rider_id, max(expires_at) last_timeout FROM "Offer"
           WHERE order_id = ${orderId} AND state = 'EXPIRED' GROUP BY rider_id
         ) past ON past.rider_id = a.id
-        WHERE a.role = 'RIDER' AND a.used < a.capacity
+        WHERE EXISTS (SELECT 1 FROM locked) AND a.role = 'RIDER' AND a.used < a.capacity
           AND (last_timeout IS NULL OR last_timeout <= statement_timestamp() - interval '30 seconds')
         ORDER BY last_timeout NULLS FIRST, nearby.rank
         LIMIT 1 FOR NO KEY UPDATE OF a
@@ -130,6 +152,6 @@ export class DispatchWorker {
       )
       UPDATE "DispatchJob" SET due = COALESCE(
         (SELECT expires_at FROM offered), clock_timestamp() + interval '1 second'
-      ) WHERE order_id = ${orderId}`;
+      ) WHERE order_id IN (SELECT order_id FROM locked)`;
   }
 }

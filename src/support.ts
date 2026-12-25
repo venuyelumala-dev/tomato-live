@@ -116,7 +116,17 @@ export class SupportController {
   ) {
     if (!process.env.OPENAI_API_KEY) return fallback;
     try {
+      const safeAnswers = [fallback];
+      if (
+        facts.eta !== null &&
+        facts.status !== "DELIVERED" &&
+        facts.status !== "CANCELLED"
+      )
+        safeAnswers.push(
+          `${fallback} Estimated arrival in about ${Math.ceil(facts.eta / 60)} minutes.`,
+        );
       const tools = [
+        "get_safe_answers",
         "get_order_status",
         "get_rider_location",
         "get_order_eta",
@@ -165,6 +175,7 @@ export class SupportController {
       if (!called.tool_calls?.length) return fallback;
       messages.push(called);
       const values: Record<string, unknown> = {
+        get_safe_answers: safeAnswers,
         get_order_status: facts.status,
         get_rider_location: facts.position,
         get_order_eta: facts.eta,
@@ -180,29 +191,11 @@ export class SupportController {
       }
       const final = await request(messages, "none");
       const answer = final.content?.trim();
-      if (
-        typeof answer !== "string" ||
-        answer.length > 350 ||
-        /traffic|weather|accident/i.test(answer)
-      )
-        return fallback;
-      const statuses = [
-        "placed",
-        "accepted",
-        "ready",
-        "picked up",
-        "delivered",
-        "cancelled",
-      ];
-      if (
-        statuses.some(
-          (status) =>
-            new RegExp("\\b" + status + "\\b", "i").test(answer) &&
-            status !== facts.status.toLowerCase().replace("_", " "),
-        )
-      )
-        return fallback;
-      return answer;
+      // The model selects wording from server-created facts. It cannot add
+      // another status or an unsupported delay claim to the customer reply.
+      return typeof answer === "string" && safeAnswers.includes(answer)
+        ? answer
+        : fallback;
     } catch {
       return fallback;
     }

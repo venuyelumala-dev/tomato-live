@@ -21,6 +21,8 @@ const { values: opts } = parseArgs({
     riders: { type: "string", default: "100" },
     duration: { type: "string", default: "120" },
     "poll-ms": { type: "string", default: "2000" },
+    "origin-lat": { type: "string", default: "17.38" },
+    "origin-lng": { type: "string", default: "78.48" },
     out: { type: "string" },
     "audit-db": { type: "boolean" },
   },
@@ -28,11 +30,19 @@ const { values: opts } = parseArgs({
 const count = +opts.orders,
   fleet = +opts.riders,
   duration = +opts.duration * 1000,
-  poll = +opts["poll-ms"];
+  poll = +opts["poll-ms"],
+  originLat = +opts["origin-lat"],
+  originLng = +opts["origin-lng"];
 assert.ok(
   [count, fleet, duration, poll].every((v) => Number.isSafeInteger(v) && v > 0),
 );
 assert.ok(duration >= 10000 && poll >= 250 && count <= 2000 && fleet <= 1000);
+assert.ok(
+  Number.isFinite(originLat) &&
+    Number.isFinite(originLng) &&
+    Math.abs(originLat) <= 80 &&
+    Math.abs(originLng) <= 175,
+);
 assert.ok(process.env.WEBHOOK_SECRET, "Set WEBHOOK_SECRET for signed payments");
 const runId = randomUUID();
 const riders = [],
@@ -44,8 +54,8 @@ const groups = (n, i) =>
 // Keep the small city grid repeatable. Use a dedicated stack without other riders.
 for (let i = 0; i < restaurants; i++) {
   const near = {
-    lat: 17.38 + Math.floor(i / 5) * 0.004,
-    lng: 78.48 + (i % 5) * 0.004,
+    lat: originLat + Math.floor(i / 5) * 0.004,
+    lng: originLng + (i % 5) * 0.004,
   };
   const actors = await api(
     "actors",
@@ -289,6 +299,7 @@ const result = {
     restaurants,
     durationMs: duration,
     pollMs: poll,
+    origin: { lat: originLat, lng: originLng },
   },
   withinWindow: {
     created: [...orders.values()].filter((o) => o.created < duration).length,

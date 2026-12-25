@@ -114,7 +114,7 @@ export class SupportController {
     },
     fallback: string,
   ) {
-    if (!process.env.OPENAI_API_KEY) return fallback;
+    if (!process.env.GEMINI_API_KEY) return fallback;
     try {
       const safeAnswers = [fallback];
       if (
@@ -144,14 +144,14 @@ export class SupportController {
         },
       }));
       const request = async (messages: any[], choice: any) => {
-        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
           method: "POST",
           headers: {
-            Authorization: "Bearer " + process.env.OPENAI_API_KEY,
+            Authorization: "Bearer " + process.env.GEMINI_API_KEY,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+            model: process.env.GEMINI_MODEL || "gemma-4-31b-it",
             temperature: 0,
             max_tokens: 140,
             messages,

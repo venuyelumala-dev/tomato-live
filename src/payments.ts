@@ -12,6 +12,7 @@ import {
 import { ApiHeader } from "@nestjs/swagger";
 import { Request } from "express";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import postgres from "postgres";
 import { Db } from "./core";
 import { Webhook } from "./dto";
 
@@ -40,19 +41,22 @@ export class Payments {
     if (!timingSafeEqual(mac, Buffer.from(sig[2], "hex")))
       throw new UnauthorizedException();
     const { order_id, amount } = event.data;
-    return this.db.$transaction(async (tx) => {
-      const updated = await tx.order.updateMany({
-        where: { id: order_id, status: "PLACED", paid_at: null, total: amount },
-        data: { paid_at: new Date() },
-      });
-      if (!updated.count)
-        throw new ConflictException("Order cannot receive this payment");
-      const saved = await tx.payment.createMany({
-        data: [{ id: event.id, order_id, amount }],
-        skipDuplicates: true,
-      });
-      if (!saved.count) throw new ConflictException("Duplicate event");
+    // A duplicate event aborts the entire statement, including the paid_at update.
+    try {
+      const saved = await this.db.sql`
+        WITH paid AS (
+          UPDATE "Order" SET paid_at = now(), updated_at = now()
+          WHERE id = ${order_id} AND status = 'PLACED' AND paid_at IS NULL AND total = ${amount}
+          RETURNING id, total
+        )
+        INSERT INTO "Payment" (id, order_id, amount)
+        SELECT ${event.id}, id, total FROM paid`;
+      if (!saved.count) throw new ConflictException("Order cannot receive this payment");
       return { received: true };
-    });
+    } catch (error) {
+      if (error instanceof postgres.PostgresError && error.code === "23505")
+        throw new ConflictException("Duplicate event");
+      throw error;
+    }
   }
 }

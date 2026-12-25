@@ -90,11 +90,10 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
   private restaurant(id: string): Promise<Point> {
     let point = this.restaurants.get(id);
     if (!point) {
-      point = this.db.actor
-        .findUniqueOrThrow({
-          where: { id },
-          select: { lat: true, lng: true },
-        })
+      if (this.restaurants.size >= 2048)
+        this.restaurants.delete(this.restaurants.keys().next().value!);
+      point = this.db.sql<Point[]>`SELECT lat, lng FROM "Actor" WHERE id = ${id}`
+        .then(([value]) => value)
         .catch((error) => {
           this.restaurants.delete(id);
           throw error;
@@ -122,15 +121,9 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
     };
   }
   async location(riderId: string, point: Point) {
-    const orders = await this.db.order.findMany({
-      where: { rider_id: riderId, status: { in: ["READY", "PICKED_UP"] } },
-      select: {
-        id: true,
-        status: true,
-        delivery: true,
-        restaurant_id: true,
-      },
-    });
+    const orders = await this.db.sql<Pick<Order, "id" | "status" | "delivery" | "restaurant_id">[]>`
+      SELECT id, status, delivery, restaurant_id FROM "Order"
+      WHERE rider_id = ${riderId} AND status IN ('READY', 'PICKED_UP')`;
     await Promise.all(
       orders.map(async (order) =>
         this.publish(order.id, {
@@ -165,7 +158,7 @@ export class TrackingController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    const order = await this.db.order.findUnique({ where: { id } });
+    const order = await this.db.orderById(id);
     if (!order) throw new NotFoundException();
     if (actor.role !== "ADMIN" && actor.id !== order.customer_id)
       throw new ForbiddenException();

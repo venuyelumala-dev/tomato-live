@@ -1,6 +1,6 @@
 # Tomato Live • Orders and dispatch
 
-NestJS API with PostgreSQL. Postgres.js serves runtime queries; Prisma manages schema migrations and database audits. Node 24 and Docker Compose required.
+NestJS API with PostgreSQL. Postgres.js serves runtime queries. Prisma manages schema migrations and database audits. Node 24 and Docker Compose required.
 The API and an asynchronous dispatch worker run in one NestJS process. PostgreSQL stores orders, queue entries and reservations. Redis 7 stores live locations.
 
 ## Local setup
@@ -50,7 +50,7 @@ Errors use `{"error":{"code":"CONFLICT","message":"Payment required"}}`.
 
 ## Dispatch integration tests
 
-With the API running, `npm test` runs the Day 1 contract, location validation, parallel acceptance and delivery, and a wall-clock check of the 30-second offer and 60-second location windows. Allow at least a minute. To exercise multiple workers, start a second instance with `PORT=3012 npm start` against the same test stores and leave the test terminal on the original port.
+With the API running, `npm test` runs the HTTP contract, location validation, parallel acceptance and delivery, and a wall-clock check of the 30-second offer and 60-second location windows. Allow at least a minute. To exercise multiple workers, start a second instance with `PORT=3012 npm start` against the same test stores and leave the test terminal on the original port.
 
 `npm run test:burst` is an optional dispatch stress check. It directly seeds 300 READY orders and queue rows as one burst, observes pending offers in PostgreSQL and drives 100 riders via authenticated HTTP. Each rider has two slots. The first 100 deliveries are completed to free capacity for the remaining orders. The check verifies one accepted offer per order, matching assignments, capacity counters and no remaining jobs for those orders. Checkout and live movement are outside this test.
 
@@ -58,17 +58,23 @@ With the API running, `npm test` runs the Day 1 contract, location validation, p
 
 Build with docker build -t tomato-live . and supply DATABASE_URL, REDIS_URL, JWT_SECRET, WEBHOOK_SECRET, PORT and EVAL_ENABLED at runtime. The image runs migrations before startup. Use isolated evaluation infrastructure with the brief's test secret and enabled actor creation. Disable evaluation and replace test secrets for any other deployment. Never expose the local Compose database credentials publicly.
 
-For Render, `render.yaml` provisions one free Docker web service, a private free Key Value instance for Redis GEO and Pub/Sub, and a free PostgreSQL database. This stack is for a functional demo. Free web services can sleep when idle, and the local 300-order performance result is not a hosted capacity guarantee. Render generates `JWT_SECRET`; set `WEBHOOK_SECRET` to the test value from the evaluation brief and `GEMINI_API_KEY` as your private key in the initial Blueprint form. `EVAL_ENABLED` is `true` so the officials can create actors. Without a Gemini key, grounded deterministic support remains active. After deployment, verify `/health` and `/docs`. For a remote evaluation run, set `SIM_BASE_URL=https://<your-api>.onrender.com` and `WEBHOOK_SECRET` to the same test secret, then run `npm run simulate -- --riders 100 --orders 300 --duration 120 --out hosted-evaluation.json`. The local SQL audit cannot access Render's private database; the simulation's HTTP outcomes remain available.
+For Render, `render.yaml` provisions a Docker web service, a private Redis-compatible Key Value instance and PostgreSQL. Render generates `JWT_SECRET`. Set `WEBHOOK_SECRET` to the value in the brief. Keep `GEMINI_API_KEY` in the service environment. With `EVAL_ENABLED=true`, the actor hook and demo checkout are available. Verify `/health` and `/docs` after deployment.
 
-## Evaluation workload
+## Simulator
 
-Run `npm run test:eval` against an isolated stack with `EVAL_ENABLED=true` and the test webhook secret. Set `PORT`, `DATABASE_URL` and `REDIS_URL` for the target. The script creates 20 restaurants, 300 customers and 100 riders through `/api/eval/actors`. It sends five-second location pings and polls offers every two seconds. It creates and pays 300 orders through HTTP, advances each to READY and accepts offers through the rider API over 120 seconds. It completes trips to release capacity. `--audit-db` reconciles accepted offers, assignments, capacity and queue entries after the run. Run `npm run simulate -- --orders 300 --riders 100 --duration 120 --audit-db --out evaluation-run.json` to save detailed timings. The optional SQL audit requires access to the same test database.
+Use an isolated stack with `EVAL_ENABLED=true` and the matching webhook secret. The default `npm run simulate` workload creates 200 orders and 100 moving riders. The commands below run the 300-order scenario. Riders send location pings every five seconds and poll offers every two seconds. The simulator measures assignments within the 120-second window separately from deliveries completed afterward.
 
-A local run on 2026-12-24 used the isolated `tomato_check` database and Redis database 10 on a container limited to two CPU cores. It had 300 of 300 orders accepted by 115.3 seconds, zero duplicate assignments, zero capacity violations, zero request failures and 300 verified deliveries after a 12.8-second drain. READY request to offer discovery had p50 1.30 seconds and p95 2.16 seconds. The result is in `evaluation-run.json`. This is one local run, not a hosted evaluation result. The previous 42.9-second result used direct database seeding, so use this full API run for the walkthrough.
+```bash
+# Local API with read-only SQL reconciliation against the same database
+npm run test:eval
 
-The run deliberately begins its last order wave before the two-minute mark. All 300 orders are READY and accepted within the window. The timer measures offer discovery and acceptance separately. Each order has one accepted offer, confirmed from PostgreSQL after completion.
+# Hosted API using the matching WEBHOOK_SECRET from your environment
+SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com npm run simulate -- --orders 300 --riders 100 --duration 120 --out hosted-evaluation.json
+```
 
-## Day 3 tracking and support
+To avoid overlap with other active riders or outstanding jobs, choose a fresh grid using `--origin-lat` and `--origin-lng`. Use `--audit-db` only when the simulator has access to the target database.
+
+## Live tracking and support
 
 `GET /api/orders/{id}/track` is an authenticated customer SSE stream. Send `Authorization: Bearer <customer JWT>`, accept `text/event-stream`, and reconnect to obtain a new `snapshot`. The stream sends `snapshot`, `status`, and `location` events. Each contains the current order status and an `eta_seconds` value where one can be calculated. Redis Pub/Sub carries events across app instances. Heartbeats are sent every 15 seconds. The rider sends location pings through the existing API. A completed order has ETA 0. Other missing location data produces `null`.
 
@@ -76,8 +82,7 @@ The ETA uses Haversine distance, a 1.3 road multiplier, 22 km/h average speed, a
 
 Set `GEMINI_API_KEY` to use Gemma 4 through the Gemini API's OpenAI-compatible endpoint. The default model is `gemma-4-31b-it`; set `GEMINI_MODEL` to override it. The model must call the restricted tools first and choose from server-created answers based on the order facts. Any other answer falls back to the grounded deterministic response. The same fallback applies if the key is absent or the provider fails. A transient HTTP 429 or 503 is retried once, within an eight-second overall budget shared by both provider calls and the retry. `test/support-model.mjs` verifies the tool-call flow with a mock provider, including invented-status rejection and provider failure. A live check confirmed that this model is available and supports function calling, while follow-up responses intermittently returned HTTP 503 or timed out. Grounded fallback remains necessary.
 
-Day 3 review fixed two edge cases. Completed orders are classified against the 45-minute target instead of automatically marked on time. The SSE gateway buffers live events while obtaining the initial snapshot, then sends that snapshot followed by the buffered events. `test/support-classifier.mjs` and `test/day3.mjs` verify these behaviours.
-
+Completed orders are classified against the 45-minute target. The SSE gateway buffers live events while obtaining the initial snapshot, then sends that snapshot followed by the buffered events. `test/support-classifier.mjs` and `test/day3.mjs` verify these behaviours.
 
 ## Performance changes and verification
 
@@ -87,48 +92,9 @@ The worker keeps the same eight-connection PostgreSQL pool, four concurrent clai
 
 Run `SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com node --env-file=.env scripts/smoke.mjs` with the test webhook secret. This creates synthetic actors and one order, checks auth, payments, assignment and tracking, and exercises both support questions and throttling. Use an isolated demo environment with the evaluation hook enabled. Never enable the fixture issuer or use the shared test webhook secret for real orders.
 
-## Evaluation results on 2026-12-26
+### Additional checks
 
-[Render API](https://tomato-live-api-whcb.onrender.com/health) · [Swagger](https://tomato-live-api-whcb.onrender.com/docs) · [OpenAPI](https://tomato-live-api-whcb.onrender.com/docs-json)
-
-The final tested API is [81e0729](https://github.com/venuyelumala-dev/tomato-live/commit/81e07297a8e1684f9c94ae6c6324b2c0c14b4729). It adds an eight-second Gemini deadline to the [59dc0be](https://github.com/venuyelumala-dev/tomato-live/commit/59dc0bef77885cc7fc43b3aef3e7c1f7598fbd56) tracking changes. Render deployed both revisions on the existing free Oregon service.
-
-All runs used the repository simulator with 100 riders, capacity two, 20 restaurants and 300 paid orders. Pings were scheduled every five seconds and polls every two seconds. The final wave began at 112.8 seconds. The assignment cutoff stayed at 120 seconds. The simulator allows riders to finish accepted trips after the cutoff, without further polling. Follow the column links for the original JSON with per-order timings.
-
-| Metric | [Local 81e0729](evidence/local-final.json) | [Render 81e0729](evidence/hosted-final.json) | [Local 59dc0be](evidence/local.json) | [Render 59dc0be](evidence/hosted.json) |
-| --- | ---: | ---: | ---: | ---: |
-| Simulator result | PASS | PASS | PASS | PASS |
-| Assigned by 120 s | 300 | 300 | 300 | 300 |
-| Last acceptance | 115.935 s | 115.323 s | 115.381 s | 115.347 s |
-| Delivered by 120 s | 275 | 282 | 279 | 274 |
-| Verified after drain | 300 | 300 | 300 | 300 |
-| Drain | 14.112 s | 12.872 s | 12.833 s | 12.871 s |
-| In-window pings | 2400 | 2400 | 2400 | 2400 |
-| Location / poll p50 (ms) | 62 / 66 | 30 / 30 | 20 / 18 | 31 / 30 |
-| Location / poll p95 (ms) | 345 / 437 | 126 / 158 | 137 / 159 | 248 / 276 |
-| READY request to acceptance p50 / p95 (ms) | 2185 / 3981 | 1516 / 2311 | 1499 / 2589 | 1425 / 2321 |
-| Duplicate accepts / capacity violations / errors | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| Peak active orders per rider | 2 | 2 | 2 | 2 |
-
-The local SQL audit reconciled all 300 orders, with no pending or expired offers, unreleased capacity or outstanding jobs. The [first local run](evidence/local-concurrent.json) overlapped the regression suite on the same two CPUs and failed the cadence gate with 2,399 pings despite 300 assignments and a clean SQL audit. The isolated repeat passed. The final build also passed using a fresh grid at 19.1, 79.45. The [dispatch burst](evidence/burst.txt) seeds READY orders directly and is a separate stress test.
-
-The free Vercel Hobby sandbox in Oregon used Node 24 and the public Render HTTPS endpoint. It ran the unchanged [simulator](scripts/simulate.mjs) and [HTTP client](scripts/simulation/http.mjs), checksum-verified against 1602fbe. No private database access was used for the hosted test. Safety was observed through the API and final order reads. The [earlier hosted result](hosted-evaluation-final.json) was 280 on time, 293 verified and 819 pings. Both code and client location changed. In a [separate health probe](evidence/probe.json) of 120 requests with concurrency 24, the workspace proxy reached 33 requests/s and the Oregon client reached 191 requests/s. Median app time was close to 1 ms on both. The timings depend on network path and free-tier load. The service was awake during testing. The event organizers' independent test is still pending.
-
-To reproduce, set `SIM_BASE_URL` and the event test `WEBHOOK_SECRET` outside source control. Choose a grid away from previous active riders and queued orders. For a local run unset `SIM_BASE_URL`, point the client at the correct isolated database and port, and append `--audit-db` to the simulator command.
-
-```bash
-npm run simulate -- --orders 300 --riders 100 --duration 120 --origin-lat 19.1 --origin-lng 79.45 --out hosted-repeat.json
-node --env-file=.env evidence/check-expiry.mjs
-node evidence/probe.mjs
-```
-
-[All 11 final tests passed](evidence/regression-final.txt) after the [first 10-test suite](evidence/regression.txt), including simultaneous accepts, delivery races and admin access. [Hosted smoke checks](evidence/smoke-final.json) and the [initial run](evidence/smoke.json) cover the docs, authorization, payment gate, forged, stale and replayed signatures, nearest assignment, duplicate acceptance, SSE movement (450 → 60 → 0 seconds), support and throttling. The [hosted expiry check](evidence/expiry.json) observed the replacement after 30.768 seconds, HTTP 409 on late acceptance, and assignment only to the refreshed rider after the nearer riders were silent for 61.729 seconds.
-
-### Support verification and remaining limit
-
-In the [initial support check](evidence/ai-live.json) and [repeat](evidence/ai-recheck.json), a stalled provider delayed responses by up to 45.493 seconds. The final build uses a single eight-second provider deadline. [Final smoke](evidence/smoke-final.json) and [additional support checks](evidence/ai-final.json) verified answers for DELIVERED, PLACED and CANCELLED, with ON_TIME or UNKNOWN based on the order facts. The fallback answers used the backend support tools and did not attribute a delay without evidence.
-
-**Live Gemini tool calling remains unverified.** The [sanitized Render logs](evidence/deployment.json) show one HTTP 503 and three timeouts. Both questions returned `answer_source=verified_fallback` with an empty `provider_tools` array in these checks. Mock tests exercised successful model tool calls, retries and rejection of invented answers. To verify recovery, rerun the smoke check and look for `answer_source=gemini_tools` with a nonempty list of provider tools.
+Set `SIM_BASE_URL` and the matching `WEBHOOK_SECRET` for the target API. Use `node --env-file=.env evidence/check-expiry.mjs` to exercise the 30-second offer timeout and 60-second location window. The optional `node evidence/probe.mjs` command measures response times on the public Render health endpoint.
 
 ## Ops Dispatch Explainer
 

@@ -1,0 +1,9 @@
+{
+  "checkedAt": "2026-12-26T05:22:01.018Z",
+  "origin": "https://tomato-live-api-whcb.onrender.com",
+  "attempts": 1,
+  "healthMs": 473,
+  "swagger": true,
+  "requiredRoutes": 10,
+  "ready": true
+}

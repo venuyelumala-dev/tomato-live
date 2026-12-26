@@ -1,0 +1,35 @@
+{
+  "startedAt": "2026-12-26T05:11:56.302Z",
+  "finishedAt": "2026-12-26T05:13:02.770Z",
+  "crossCustomerStatus": 403,
+  "silenceMs": 61501,
+  "answers": [
+    {
+      "question": "where is my order?",
+      "elapsedMs": 3831,
+      "answer": "Your order is picked up.",
+      "answer_source": "gemini_tools",
+      "provider_model": "gemini-3.1-flash-lite",
+      "provider_tools": [
+        "get_order_status"
+      ],
+      "answer_mode": "tool_result",
+      "order_status": "PICKED_UP",
+      "eta_seconds": 474,
+      "delay_reason": "UNKNOWN"
+    },
+    {
+      "question": "why is it late?",
+      "elapsedMs": 923,
+      "answer": "Your assigned rider has not sent a recent location update.",
+      "answer_source": "verified_fallback",
+      "provider_model": null,
+      "provider_tools": [],
+      "answer_mode": "deterministic",
+      "order_status": "PICKED_UP",
+      "eta_seconds": null,
+      "delay_reason": "RIDER_OFFLINE"
+    }
+  ],
+  "verified": false
+}

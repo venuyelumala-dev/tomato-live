@@ -1,0 +1,30 @@
+[
+  {
+    "timestamp": "2026-12-26T05:12:15.919Z",
+    "elapsedMs": 956,
+    "question": "where is my order?",
+    "order_status": "PLACED",
+    "eta_seconds": null,
+    "delay_reason": "UNKNOWN",
+    "answer": "Your order has been placed and is awaiting restaurant acceptance.",
+    "answer_source": "gemini_tools",
+    "provider_model": "gemini-3.1-flash-lite",
+    "provider_tools": [
+      "get_order_status"
+    ],
+    "answer_mode": "tool_result"
+  },
+  {
+    "timestamp": "2026-12-26T05:12:16.682Z",
+    "elapsedMs": 514,
+    "question": "why is it late?",
+    "order_status": "CANCELLED",
+    "eta_seconds": null,
+    "delay_reason": "UNKNOWN",
+    "answer": "I cannot confirm a delay reason from the available order data. Your order is cancelled.",
+    "answer_source": "verified_fallback",
+    "provider_model": null,
+    "provider_tools": [],
+    "answer_mode": "deterministic"
+  }
+]

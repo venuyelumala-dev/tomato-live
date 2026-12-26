@@ -3,6 +3,7 @@ import {
   Controller,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Post,
   Res,
@@ -70,6 +71,7 @@ export class SupportTools {
 @Controller("api/support")
 @UseGuards(Auth)
 export class SupportController {
+  private readonly logger = new Logger(SupportController.name);
   constructor(
     private tools: SupportTools,
     private store: Locations,
@@ -121,6 +123,7 @@ export class SupportController {
               : reason === "ON_TIME"
                 ? "Your order has been delivered."
                 : `I cannot confirm a delay reason from the available order data. Your order is ${status.toLowerCase().replace("_", " ")}.`;
+    const providerTools: string[] = [];
     let source = "verified_fallback";
     return {
       answer: await this.modelAnswer(
@@ -130,8 +133,10 @@ export class SupportController {
         () => {
           source = "gemini_tools";
         },
+        providerTools,
       ),
       answer_source: source,
+      provider_tools: providerTools,
       order_status: status,
       eta_seconds: eta,
       delay_reason: reason,
@@ -147,8 +152,13 @@ export class SupportController {
     },
     fallback: string,
     onVerified?: () => void,
+    providerTools: string[] = [],
   ) {
     if (!process.env.GEMINI_API_KEY) return fallback;
+    // Both turns and any retries share one deadline. Never log user data,
+    // credentials, raw provider responses or error objects.
+    const signal = AbortSignal.timeout(8000);
+    let failure = "transport or invalid response";
     try {
       const safeAnswers = [fallback];
       if (
@@ -177,10 +187,9 @@ export class SupportController {
           },
         },
       }));
-      const deadline = Date.now() + 45000;
       const request = async (messages: any[], choice: any) => {
         for (let attempt = 0; attempt < 2; attempt++) {
-          if (Date.now() >= deadline) throw Error("AI provider timeout");
+          signal.throwIfAborted();
           const res = await fetch(
             "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
             {
@@ -197,16 +206,16 @@ export class SupportController {
                 tools,
                 tool_choice: choice,
               }),
-              signal: AbortSignal.timeout(
-                Math.min(35000, Math.max(1, deadline - Date.now())),
-              ),
+              signal,
             },
           );
           if (res.ok) return ((await res.json()) as any).choices[0].message;
+          await res.body?.cancel();
           if (attempt === 0 && [429, 503].includes(res.status)) {
             await new Promise((resolve) => setTimeout(resolve, 300));
             continue;
           }
+          failure = "HTTP " + res.status;
           throw Error("AI provider unavailable");
         }
       };
@@ -232,6 +241,7 @@ export class SupportController {
       };
       for (const tool of called.tool_calls) {
         if (!Object.hasOwn(values, tool.function.name)) return fallback;
+        providerTools.push(tool.function.name);
         messages.push({
           role: "tool",
           tool_call_id: tool.id,
@@ -247,6 +257,9 @@ export class SupportController {
       onVerified?.();
       return answer;
     } catch {
+      this.logger.warn(
+        "Support fallback due to " + (signal.aborted ? "timeout" : failure),
+      );
       return fallback;
     }
   }

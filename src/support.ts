@@ -141,7 +141,12 @@ export class SupportController {
       if (canSwitch) this.retryPrimaryAt = Date.now() + 60000;
     }
     if (apiKey && canSwitch && !deadline.aborted) {
-      const tool = await this.selectTool(input.question, apiKey, deadline);
+      const tool = await this.selectTool(
+        input.question,
+        expected,
+        apiKey,
+        deadline,
+      );
       if (tool === expected) {
         // Execute the selected tool against fresh authorized data. No second
         // generation is needed and no model-supplied prose reaches the user.
@@ -210,6 +215,7 @@ export class SupportController {
   // Never send identifiers, coordinates, tokens or order details to the backup.
   private async selectTool(
     question: string,
+    expected: SupportTool,
     key: string,
     signal: AbortSignal,
   ): Promise<SupportTool | null> {
@@ -243,7 +249,14 @@ export class SupportController {
                 ],
               },
             ],
-            toolConfig: { functionCallingConfig: { mode: "ANY" } },
+            // A delay lookup already includes the current order status. A
+            // status-only lookup cannot establish why a delivery is late.
+            toolConfig: {
+              functionCallingConfig: {
+                mode: "ANY",
+                allowedFunctionNames: [expected],
+              },
+            },
             generationConfig: { temperature: 0, maxOutputTokens: 256 },
           }),
         },
@@ -271,9 +284,12 @@ export class SupportController {
         if (
           calls?.length === 1 &&
           call &&
-          (call.name === "get_order_status" ||
-            call.name === "get_delay_reason") &&
-          (!call.args || Object.keys(call.args).length === 0)
+          call.name === expected &&
+          (call.args === undefined ||
+            (call.args !== null &&
+              typeof call.args === "object" &&
+              !Array.isArray(call.args) &&
+              Object.keys(call.args).length === 0))
         )
           return call.name;
       }

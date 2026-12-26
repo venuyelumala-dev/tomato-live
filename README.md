@@ -3,6 +3,30 @@
 NestJS API with PostgreSQL. Postgres.js serves runtime queries; Prisma manages schema migrations and database audits. Node 24 and Docker Compose required.
 The API and an asynchronous dispatch worker run in one NestJS process. PostgreSQL stores orders, queue entries and reservations. Redis 7 stores live locations.
 
+## Try a shared delivery
+
+Open the [Dispatch lab](https://tomato-live-api-whcb.onrender.com/store/lab.html) and choose **Run live demo**. Two paid demo orders go through the real queue and webhook. Watch one rider accept both offers and make a shared pickup. The second customer's stream supplies the ETA. The drawing compresses travel into two five-second legs. The final confirmation requires both order reads to show DELIVERED and the rider's active stop list to be empty.
+
+Run the same journey from Node 24 with `SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com node scripts/verify-route.mjs route.json`. The report contains route measurements, receipts and tracking events. It omits tokens, payment tickets and coordinates. This is an opt-in demonstration, separate from the evaluation workload.
+
+### What the worker decided
+
+`GET /api/orders/{id}/dispatch` returns an authenticated order participant's dispatch receipt. Each attempt records the queue's creation time indirectly through `wait_ms` (READY to offer), response time in `response_ms`, timestamps, outcome, and the selected rider's rank among all online riders in range at search time. Rank 1 is closest. A higher number can reflect capacity, an earlier timeout or another concurrent reservation. No other rider's location is disclosed. Historical measurements from before this migration are null.
+
+The worker compares open queue jobs per kitchen, including unanswered offers, with online riders in the radius. If demand exceeds that headcount, the receipt shows `SURGE`. Within a page of 64 due jobs, higher ratios get earlier claims on overlapping rider pools. Jobs at least five seconds old take precedence in due order. A surge search with online riders but no eligible slot retries in 500 ms. Empty searches still retry after one second. Four claims can overlap. This is a scheduling preference. Every claim uses the same distance ranking, cooldown, SQL locks and capacity checks. Prices never change.
+
+### Shared pickup contract
+
+1. Accept both offers using the original rider API. The standard single-order flow continues to work.
+2. As that rider, call `GET /api/riders/{id}/route`. It returns active stops and the highest-saving compatible `proposal` or null. Both orders must be paid, READY, assigned to this rider and from one kitchen.
+3. POST `{"order_ids":["<uuid>","<uuid>"]}` to `/api/riders/{id}/route/pickup`. The server locks both rows in ID order, rechecks ownership, status, rider freshness and route eligibility, then advances both to PICKED_UP in one transaction. The response lists the planned order of stops. A conflicting pickup returns 409.
+4. Deliver in that sequence using each order's original status endpoint. Delivering stop 2 first returns 409. Each completed order releases its own slot once.
+
+The planner compares two separate outbound Haversine distances with kitchen → closer drop → farther drop. It requires at least 100 m of estimated saving with at most 400 m of extra distance for stop 2. It assumes no return trip. These figures estimate distance without traffic or street routing. Until the first delivery is complete, the second ETA includes the intermediate leg and 60 seconds for handoff. The stream includes `route_stop` and `stops_before` without the other order's ID or destination. On position expiry an open stream sends a location event with null position and ETA. A new ping resumes tracking.
+
+Support has a Redis limit of 10 requests per authenticated actor per minute with HTTP 429 and `Retry-After`. Ops and support share one delay classifier. See [the admin explainer](#ops-dispatch-explainer).
+
+
 ## Storefront walkthrough
 
 Open the [demo storefront](https://tomato-live-api-whcb.onrender.com/) or visit `/` on the local server. Browse the sample menu, pick an area, add a dish and place the demo order. Choose **Run delivery demo** for automatic progression, or use the restaurant and rider buttons one step at a time. Ask support questions during delivery. Closing the tracking dialog pauses the walkthrough. Reopen it from **My orders** to continue.
@@ -113,7 +137,7 @@ Day 3 review fixed two edge cases. Completed orders are classified against the 4
 
 ## Performance changes and verification
 
-A single Redis Lua call updates GEO, refreshes the 60-second position TTL and publishes the movement. The ping handler makes no PostgreSQL calls. Each SSE gateway routes movement to local subscribers for the assigned rider. It checks the order is still active before forwarding a position, and serializes events per connection. Status changes publish just the order state and rider ID. Only connected streams prepare event snapshots. A delivered order no longer includes the rider’s position.
+A single Redis Lua call updates GEO, refreshes the 60-second position TTL and publishes the movement. The ping handler makes no PostgreSQL calls. Each SSE gateway routes movement to local subscribers for the assigned rider. It checks the order is still active before forwarding a position, and serializes events per connection. Status changes publish the order state, rider ID and route metadata. Only connected streams prepare event snapshots. A delivered order no longer includes the rider’s position.
 
 The worker keeps the same eight-connection PostgreSQL pool, four concurrent claims, row locks, 30-second deadline and atomic capacity reservations. JSON responses expose `Server-Timing` for app processing time. An atomic Redis counter limits `POST /api/support/ask` to ten validated requests per authenticated actor in a 60-second window, including attempts to read someone else's order. Further calls return HTTP 429 with `Retry-After`.
 
@@ -123,7 +147,7 @@ Run `SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com node --env-file=.env
 
 [Render API](https://tomato-live-api-whcb.onrender.com/health) · [Swagger](https://tomato-live-api-whcb.onrender.com/docs) · [OpenAPI](https://tomato-live-api-whcb.onrender.com/docs-json)
 
-**Final API verification from Virginia.** The [full run on 2a37627](evidence/hosted-virginia.json) tested the deployed Gemini failover build from a temporary Vercel Hobby client in Washington, D.C. region (iad1, Northern Virginia) over public HTTPS to Oregon. The simulator and HTTP client matched the original checksums. The service was awake. At the unchanged 120-second cutoff all 300 orders had been assigned, 281 were delivered and all 2,400 scheduled pings were recorded. Last acceptance was at 115.498 seconds. After a 12.991-second drain, all 300 deliveries were verified. Duplicate accepts, capacity violations and request errors were all zero. Peak load was two orders per rider. Location and polling medians were both 89 ms. READY request to acceptance p95 was 2.455 seconds. These are API observations without hosted SQL access.
+**Earlier API verification from Virginia.** The [full run on 2a37627](evidence/hosted-virginia.json) tested the deployed Gemini failover build from a temporary Vercel Hobby client in Washington, D.C. region (iad1, Northern Virginia) over public HTTPS to Oregon. The simulator and HTTP client matched the original checksums. The service was awake. At the unchanged 120-second cutoff all 300 orders had been assigned, 281 were delivered and all 2,400 scheduled pings were recorded. Last acceptance was at 115.498 seconds. After a 12.991-second drain, all 300 deliveries were verified. Duplicate accepts, capacity violations and request errors were all zero. Peak load was two orders per rider. Location and polling medians were both 89 ms. READY request to acceptance p95 was 2.455 seconds. These are API observations without hosted SQL access.
 
 The earlier performance comparison used [81e0729](https://github.com/venuyelumala-dev/tomato-live/commit/81e07297a8e1684f9c94ae6c6324b2c0c14b4729). It adds an eight-second Gemini deadline to the [59dc0be](https://github.com/venuyelumala-dev/tomato-live/commit/59dc0bef77885cc7fc43b3aef3e7c1f7598fbd56) tracking changes. Render deployed both revisions on the existing free Oregon service.
 
@@ -176,7 +200,7 @@ SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com node --env-file=.env scri
 
 `GET /api/ops/orders/{id}/dispatch-explain` requires an admin JWT. It diagnoses
 waiting orders using current queue, offer, location and capacity records. The response
-includes `reason`, `suggested_action`, queue due time, nearby online rider counts,
+includes `reason`, `delay_reason`, `suggested_action`, queue due time, nearby online rider counts,
 remaining offer seconds and offer history. Reasons distinguish unavailable riders,
 full capacity, a pending reply, overdue expiry processing, missing queue jobs and
 an assigned rider who has gone offline.

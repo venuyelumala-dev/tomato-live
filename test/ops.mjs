@@ -17,6 +17,9 @@ test('ops explains waiting and assigned orders and rejects non-admins', async t 
   const empty = await call(path,null,admin,{},200);
   assert.equal(empty.reason,'NO_ONLINE_RIDERS_IN_RADIUS');
   assert.equal(empty.nearby_online_riders,0);
+  assert.equal(empty.delay_reason,'UNKNOWN');
+  await db.order.update({where:{id},data:{updated_at:new Date(Date.now()-360000)}});
+  assert.equal((await call(path,null,admin,{},200)).delay_reason,'RIDER_UNAVAILABLE');
   await ping(rider);
   const offer = await waitFor(async()=>(await offers(rider))[0]);
   const waiting = await call(path,null,admin,{},200);

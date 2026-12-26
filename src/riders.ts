@@ -38,7 +38,7 @@ class Assignment extends OfferRef {
   @ApiProperty({ format: "uuid" }) rider_id!: string;
 }
 
-function requireRider(user: Principal, id: string) {
+export function requireRider(user: Principal, id: string) {
   if (user.role !== "RIDER" || id !== user.id) throw new ForbiddenException();
 }
 
@@ -117,8 +117,6 @@ export class Riders {
     if (!offer) throw new NotFoundException("Offer not found");
     if (offer.state !== "PENDING")
       throw new ConflictException("Offer is no longer pending");
-    if (!(await this.locations.online(id)))
-      throw new ConflictException("Send a new location before accepting");
 
     const orderId: string = offer.order_id;
     // Lock the queue row first, exactly as expiry does. The next statement
@@ -127,9 +125,12 @@ export class Riders {
       const jobs = await tx`
         SELECT order_id FROM "DispatchJob" WHERE order_id = ${orderId} FOR UPDATE`;
       if (!jobs.length) throw new ConflictException("Order already assigned");
+      // A ping can expire while a competing worker holds the job lock.
+      if (!(await this.locations.online(id)))
+        throw new ConflictException("Send a new location before accepting");
       const [assigned] = await tx<Order[]>`
         WITH accepted AS (
-          UPDATE "Offer" SET state = 'ACCEPTED'
+          UPDATE "Offer" SET state = 'ACCEPTED', accepted_at = clock_timestamp()
           WHERE offer_id = ${offerId} AND rider_id = ${id} AND state = 'PENDING'
             AND expires_at > clock_timestamp() RETURNING order_id
         ), consumed AS (
@@ -139,7 +140,8 @@ export class Riders {
         UPDATE "Order" o SET rider_id = ${id}, updated_at = clock_timestamp()
         FROM consumed c WHERE o.id = c.order_id AND status = 'READY' AND rider_id IS NULL
         RETURNING o.*`;
-      if (!assigned) throw new ConflictException("Offer expired or order unavailable");
+      if (!assigned)
+        throw new ConflictException("Offer expired or order unavailable");
       return assigned;
     });
     await this.tracking.publishStatus(order);

@@ -12,4 +12,8 @@ test("completed orders are classified using elapsed time", () => {
   const late = { ...onTime, created_at: new Date(now - 50 * 60_000) };
   assert.equal(tools.classifyDelay(onTime, false), "ON_TIME");
   assert.equal(tools.classifyDelay(late, false), "DELIVERY_DELAY");
+  assert.equal(
+    tools.classifyDelay({ ...late, status: "CANCELLED" }, false),
+    "UNKNOWN",
+  );
 });

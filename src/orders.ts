@@ -28,7 +28,7 @@ const rules: Partial<Record<Status, [Status[], Role[]]>> = {
     ["CUSTOMER", "RESTAURANT", "ADMIN"],
   ],
 };
-function view({ hash, key, ...order }: Order) {
+function view({ hash, key, route_id, ...order }: Order) {
   return order;
 }
 
@@ -62,12 +62,16 @@ export class Orders {
     const sql = this.db.sql;
     const [created] = await sql<Order[]>`
       INSERT INTO "Order" (id, restaurant_id, customer_id, total, delivery, key, hash, updated_at)
-      SELECT ${randomUUID()}, id, ${customer_id}, ${total}, ${sql.json({lat, lng})}, ${key}, ${hash}, now()
+      SELECT ${randomUUID()}, id, ${customer_id}, ${total}, ${sql.json({ lat, lng })}, ${key}, ${hash}, now()
       FROM "Actor" WHERE id = ${restaurant_id} AND role = 'RESTAURANT'
       ON CONFLICT (customer_id, key) DO NOTHING RETURNING *`;
     // A concurrent insert that won the unique key is visible in the next snapshot.
-    const order = created ?? (await sql<Order[]>`
-      SELECT * FROM "Order" WHERE customer_id = ${customer_id} AND key = ${key}`)[0];
+    const order =
+      created ??
+      (
+        await sql<Order[]>`
+      SELECT * FROM "Order" WHERE customer_id = ${customer_id} AND key = ${key}`
+      )[0];
     if (!order) throw new BadRequestException("Invalid restaurant");
     if (order.hash !== hash)
       throw new ConflictException(
@@ -99,6 +103,16 @@ export class Orders {
     if (!rule[1].includes(user.role)) throw new ForbiddenException();
     if (status === "ACCEPTED" && !order.paid_at)
       throw new ConflictException("Payment required");
+
+    if (status === "DELIVERED" && order.route_stop === 2) {
+      // DELIVERED is terminal. Once true, this cannot be invalidated by a race.
+      const [first] = await this.db.sql`SELECT status FROM "Order"
+        WHERE route_id=${order.route_id} AND route_stop=1`;
+      if (first?.status !== "DELIVERED")
+        throw new ConflictException(
+          "Deliver the first route stop before the second",
+        );
+    }
 
     // The conditional update elects one winner. Only its RETURNING row can
     // enqueue dispatch or release capacity, all in the same atomic statement.

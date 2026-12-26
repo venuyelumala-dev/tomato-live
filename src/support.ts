@@ -22,6 +22,8 @@ import { IsIn, IsUUID } from "class-validator";
 import { Order } from "@prisma/client";
 import { Auth, Current, Db, Principal } from "./core";
 import { Tracking } from "./tracking";
+type SupportTool = "get_order_status" | "get_delay_reason";
+
 class Ask {
   @ApiProperty({ format: "uuid" }) @IsUUID() order_id!: string;
   @ApiProperty({ enum: ["where is my order?", "why is it late?"] })
@@ -72,6 +74,10 @@ export class SupportTools {
 @UseGuards(Auth)
 export class SupportController {
   private readonly logger = new Logger(SupportController.name);
+  private retryPrimaryAt = 0;
+  private readonly primary = process.env.GEMINI_MODEL || "gemma-4-31b-it";
+  private readonly backup =
+    process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.1-flash-lite";
   constructor(
     private tools: SupportTools,
     private store: Locations,
@@ -92,13 +98,83 @@ export class SupportController {
       res.setHeader("Retry-After", seconds);
       throw new HttpException("Too many support requests", 429);
     }
-    const order = await this.tools.getOrderStatus(input.order_id, actor);
+    const expected =
+      input.question === "where is my order?"
+        ? "get_order_status"
+        : "get_delay_reason";
+    // Verify ownership before contacting either model. Only the server can
+    // bind a tool call to an order and the authenticated principal.
+    const read = (tool: SupportTool) =>
+      this.execute(tool, input.order_id, actor);
+    const current = await read(expected);
+    const apiKey = process.env.GEMINI_API_KEY;
+    const canSwitch =
+      !!this.backup && this.backup !== "off" && this.backup !== this.primary;
+    const deadline = AbortSignal.timeout(8000);
+    const providerTools: string[] = [];
+    if (apiKey && (!canSwitch || Date.now() >= this.retryPrimaryAt)) {
+      let verified = false;
+      const answer = await this.modelAnswer(
+        input.question,
+        current.facts,
+        current.answer,
+        () => {
+          verified = true;
+        },
+        providerTools,
+        canSwitch
+          ? AbortSignal.any([deadline, AbortSignal.timeout(2800)])
+          : deadline,
+      );
+      if (verified) {
+        this.retryPrimaryAt = 0;
+        return {
+          ...current.result,
+          answer,
+          answer_source: "gemini_tools",
+          provider_model: this.primary,
+          provider_tools: providerTools,
+          answer_mode: "verified_text",
+        };
+      }
+      // Do not spend the primary timeout on every customer during an outage.
+      if (canSwitch) this.retryPrimaryAt = Date.now() + 60000;
+    }
+    if (apiKey && canSwitch && !deadline.aborted) {
+      const tool = await this.selectTool(input.question, apiKey, deadline);
+      if (tool === expected) {
+        // Execute the selected tool against fresh authorized data. No second
+        // generation is needed and no model-supplied prose reaches the user.
+        const fresh = await read(tool);
+        return {
+          ...fresh.result,
+          answer: fresh.answer,
+          answer_source: "gemini_tools",
+          provider_model: this.backup,
+          provider_tools: [tool],
+          answer_mode: "tool_result",
+        };
+      }
+    }
+    const fresh = apiKey ? await read(expected) : current;
+    return {
+      ...fresh.result,
+      answer: fresh.answer,
+      answer_source: "verified_fallback",
+      provider_model: null,
+      provider_tools: providerTools,
+      answer_mode: "deterministic",
+    };
+  }
+
+  private async execute(tool: SupportTool, id: string, actor: Principal) {
+    const order = await this.tools.getOrderStatus(id, actor);
     const position = await this.tools.getRiderLocation(order);
     const eta = await this.tools.getOrderEta(order);
     const reason = this.tools.classifyDelay(order, !!position);
     const status = order.status;
     const answer =
-      input.question === "where is my order?"
+      tool === "get_order_status"
         ? status === "DELIVERED"
           ? "Your order has been delivered."
           : status === "CANCELLED"
@@ -123,25 +199,91 @@ export class SupportController {
               : reason === "ON_TIME"
                 ? "Your order has been delivered."
                 : `I cannot confirm a delay reason from the available order data. Your order is ${status.toLowerCase().replace("_", " ")}.`;
-    const providerTools: string[] = [];
-    let source = "verified_fallback";
     return {
-      answer: await this.modelAnswer(
-        input.question,
-        { status, eta, reason, position },
-        answer,
-        () => {
-          source = "gemini_tools";
-        },
-        providerTools,
-      ),
-      answer_source: source,
-      provider_tools: providerTools,
-      order_status: status,
-      eta_seconds: eta,
-      delay_reason: reason,
+      answer,
+      facts: { status, eta, reason, position },
+      result: { order_status: status, eta_seconds: eta, delay_reason: reason },
     };
   }
+
+  // Native Gemini function calling only needs the whitelisted question.
+  // Never send identifiers, coordinates, tokens or order details to the backup.
+  private async selectTool(
+    question: string,
+    key: string,
+    signal: AbortSignal,
+  ): Promise<SupportTool | null> {
+    if (!/^[a-z0-9._-]+$/i.test(this.backup)) return null;
+    let failure = "invalid tool response";
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${this.backup}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "x-goog-api-key": key,
+            "Content-Type": "application/json",
+          },
+          signal,
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: question }] }],
+            tools: [
+              {
+                functionDeclarations: [
+                  {
+                    name: "get_order_status",
+                    description:
+                      "Locate the customer's current order and estimate its arrival.",
+                  },
+                  {
+                    name: "get_delay_reason",
+                    description:
+                      "Explain why an order is late using verified delay evidence.",
+                  },
+                ],
+              },
+            ],
+            toolConfig: { functionCallingConfig: { mode: "ANY" } },
+            generationConfig: { temperature: 0, maxOutputTokens: 256 },
+          }),
+        },
+      );
+      if (!res.ok) {
+        failure = "HTTP " + res.status;
+        await res.body?.cancel();
+      } else {
+        const data = (await res.json()) as {
+          candidates?: Array<{
+            content?: {
+              parts?: Array<{
+                functionCall?: {
+                  name?: string;
+                  args?: Record<string, unknown>;
+                };
+              }>;
+            };
+          }>;
+        };
+        const calls = data.candidates?.[0]?.content?.parts?.filter(
+          (p) => p.functionCall,
+        );
+        const call = calls?.[0]?.functionCall;
+        if (
+          calls?.length === 1 &&
+          call &&
+          (call.name === "get_order_status" ||
+            call.name === "get_delay_reason") &&
+          (!call.args || Object.keys(call.args).length === 0)
+        )
+          return call.name;
+      }
+    } catch {
+      failure = signal.aborted ? "timeout" : "transport or invalid response";
+    }
+    this.logger.warn("Backup support model failed due to " + failure);
+    return null;
+  }
+
   private async modelAnswer(
     question: string,
     facts: {
@@ -153,11 +295,11 @@ export class SupportController {
     fallback: string,
     onVerified?: () => void,
     providerTools: string[] = [],
+    signal = AbortSignal.timeout(8000),
   ) {
     if (!process.env.GEMINI_API_KEY) return fallback;
     // Both turns and any retries share one deadline. Never log user data,
     // credentials, raw provider responses or error objects.
-    const signal = AbortSignal.timeout(8000);
     let failure = "transport or invalid response";
     try {
       const safeAnswers = [fallback];
@@ -199,7 +341,7 @@ export class SupportController {
                 "Content-Type": "application/json",
               },
               body: JSON.stringify({
-                model: process.env.GEMINI_MODEL || "gemma-4-31b-it",
+                model: this.primary,
                 temperature: 0,
                 max_tokens: 140,
                 messages,
@@ -258,7 +400,8 @@ export class SupportController {
       return answer;
     } catch {
       this.logger.warn(
-        "Support fallback due to " + (signal.aborted ? "timeout" : failure),
+        "Primary support model failed due to " +
+          (signal.aborted ? "timeout" : failure),
       );
       return fallback;
     }

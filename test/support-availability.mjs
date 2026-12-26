@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { SupportController } from "../dist/support.js";
+
+const where = "where is my order?";
+const why = "why is it late?";
+function setup(t) {
+  const saved = { fetch: globalThis.fetch, env: process.env };
+  process.env = {
+    ...process.env,
+    GEMINI_API_KEY: "test-key",
+    GEMINI_MODEL: "gemma-4-31b-it",
+    GEMINI_FALLBACK_MODEL: "gemini-3.1-flash-lite",
+  };
+  t.after(() => {
+    globalThis.fetch = saved.fetch;
+    process.env = saved.env;
+  });
+  const order = { id: "private-id", status: "PLACED" };
+  const tools = {
+    getOrderStatus: async (id, actor) => {
+      assert.equal(id, order.id);
+      if (actor.id !== "owner") throw Error("forbidden");
+      return { ...order };
+    },
+    getRiderLocation: async () => null,
+    getOrderEta: async () => null,
+    classifyDelay: () => "UNKNOWN",
+  };
+  const controller = new SupportController(tools, {
+    supportRetryAfter: async () => 0,
+  });
+  const ask = (question, id = "owner") =>
+    controller.ask({ id }, { question, order_id: order.id }, {});
+  return { ask, order, controller };
+}
+
+const selection = (name, args = {}) =>
+  Response.json({
+    candidates: [
+      {
+        content: {
+          parts: [
+            { text: "Your order has been delivered." },
+            { functionCall: { name, args } },
+          ],
+        },
+      },
+    ],
+  });
+
+test("503 uses a live tool selection, re-reads authorized facts, then bypasses the unavailable primary", async (t) => {
+  const { ask, order, controller } = setup(t);
+  let primary = 0,
+    backup = 0;
+  globalThis.fetch = async (url, init) => {
+    if (url.includes("/openai/")) {
+      primary++;
+      return new Response("", { status: 503 });
+    }
+    backup++;
+    assert.equal(
+      url,
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+    );
+    assert.equal(init.headers["x-goog-api-key"], "test-key");
+    assert.ok(!init.body.includes(order.id));
+    const body = JSON.parse(init.body);
+    assert.equal(body.toolConfig.functionCallingConfig.mode, "ANY");
+    order.status = "CANCELLED";
+    return selection(
+      body.contents[0].parts[0].text === where
+        ? "get_order_status"
+        : "get_delay_reason",
+    );
+  };
+  await assert.rejects(ask(where, "outsider"), /forbidden/);
+  assert.equal(primary + backup, 0);
+  const first = await ask(where);
+  assert.equal(first.answer_source, "gemini_tools");
+  assert.equal(first.provider_model, "gemini-3.1-flash-lite");
+  assert.equal(first.answer_mode, "tool_result");
+  assert.deepEqual(first.provider_tools, ["get_order_status"]);
+  assert.equal(first.answer, "Your order was cancelled.");
+  const second = await ask(why);
+  assert.deepEqual(second.provider_tools, ["get_delay_reason"]);
+  assert.equal(second.delay_reason, "UNKNOWN");
+  assert.equal(primary, 2);
+  assert.equal(backup, 2);
+  assert.ok(controller.retryPrimaryAt > Date.now());
+  controller.retryPrimaryAt = Date.now() - 1;
+  await ask(where);
+  assert.equal(primary, 4);
+});
+
+test("unsafe or mismatched tool calls and an unavailable backup stay on the verified fallback", async (t) => {
+  const { ask, controller } = setup(t);
+  controller.retryPrimaryAt = Date.now() + 60000;
+  for (const reply of [
+    selection("get_delay_reason"),
+    selection("get_order_status", { order_id: "other" }),
+    selection("delete_order"),
+    Response.json({ candidates: [] }),
+    new Response("", { status: 429 }),
+  ]) {
+    globalThis.fetch = async () => reply;
+    const actual = await ask(where);
+    assert.equal(actual.answer_source, "verified_fallback");
+    assert.equal(actual.provider_model, null);
+    assert.equal(actual.order_status, "PLACED");
+    assert.match(actual.answer, /placed/);
+  }
+});
+
+test("no key means no external traffic and no model attribution", async (t) => {
+  const { ask } = setup(t);
+  delete process.env.GEMINI_API_KEY;
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    throw Error("unexpected");
+  };
+  const answer = await ask(why);
+  assert.equal(requests, 0);
+  assert.equal(answer.answer_source, "verified_fallback");
+  assert.deepEqual(answer.provider_tools, []);
+});

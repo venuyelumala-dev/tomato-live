@@ -3,6 +3,14 @@
 NestJS API with PostgreSQL. Postgres.js serves runtime queries; Prisma manages schema migrations and database audits. Node 24 and Docker Compose required.
 The API and an asynchronous dispatch worker run in one NestJS process. PostgreSQL stores orders, queue entries and reservations. Redis 7 stores live locations.
 
+## Before a live demo
+
+Run `node scripts/preflight.mjs` just before the demo. It targets the public Render service by default. Set `SIM_BASE_URL` to check another environment. The command waits up to 90 seconds for the database and Redis health check, then verifies Swagger and ten documented API operations. It exits with an error on failure. It creates no orders and requires no secrets. See the [warm service check](evidence/preflight.json). A simulated initial 503 also recovered on the second attempt.
+
+Render Free can sleep between visits. Run the check separately from the official test. It cannot prevent an idle service from sleeping again, and it leaves the evaluation clock and workload unchanged.
+
+For a key exposed outside secret storage, create a replacement in Google AI Studio and update `GEMINI_API_KEY` in the Render service environment. After the new deployment is live, verify both questions with `scripts/verify-support.mjs` and revoke the old key in AI Studio. Keep secret values out of chat and Git.
+
 ## Local setup
 
 ```bash
@@ -105,7 +113,9 @@ Run `SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com node --env-file=.env
 
 [Render API](https://tomato-live-api-whcb.onrender.com/health) · [Swagger](https://tomato-live-api-whcb.onrender.com/docs) · [OpenAPI](https://tomato-live-api-whcb.onrender.com/docs-json)
 
-The last full dispatch benchmark used [81e0729](https://github.com/venuyelumala-dev/tomato-live/commit/81e07297a8e1684f9c94ae6c6324b2c0c14b4729). It adds an eight-second Gemini deadline to the [59dc0be](https://github.com/venuyelumala-dev/tomato-live/commit/59dc0bef77885cc7fc43b3aef3e7c1f7598fbd56) tracking changes. Render deployed both revisions on the existing free Oregon service.
+**Final API verification from Virginia.** The [full run on 2a37627](evidence/hosted-virginia.json) tested the deployed Gemini failover build from a temporary Vercel Hobby client in Washington, D.C. region (iad1, Northern Virginia) over public HTTPS to Oregon. The simulator and HTTP client matched the original checksums. The service was awake. At the unchanged 120-second cutoff all 300 orders had been assigned, 281 were delivered and all 2,400 scheduled pings were recorded. Last acceptance was at 115.498 seconds. After a 12.991-second drain, all 300 deliveries were verified. Duplicate accepts, capacity violations and request errors were all zero. Peak load was two orders per rider. Location and polling medians were both 89 ms. READY request to acceptance p95 was 2.455 seconds. These are API observations without hosted SQL access.
+
+The earlier performance comparison used [81e0729](https://github.com/venuyelumala-dev/tomato-live/commit/81e07297a8e1684f9c94ae6c6324b2c0c14b4729). It adds an eight-second Gemini deadline to the [59dc0be](https://github.com/venuyelumala-dev/tomato-live/commit/59dc0bef77885cc7fc43b3aef3e7c1f7598fbd56) tracking changes. Render deployed both revisions on the existing free Oregon service.
 
 All runs used the repository simulator with 100 riders, capacity two, 20 restaurants and 300 paid orders. Pings were scheduled every five seconds and polls every two seconds. The final wave began at 112.8 seconds. The assignment cutoff stayed at 120 seconds. The simulator allows riders to finish accepted trips after the cutoff, without further polling. Follow the column links for the original JSON with per-order timings.
 
@@ -126,7 +136,7 @@ All runs used the repository simulator with 100 riders, capacity two, 20 restaur
 
 The local SQL audit reconciled all 300 orders, with no pending or expired offers, unreleased capacity or outstanding jobs. The [first local run](evidence/local-concurrent.json) overlapped the regression suite on the same two CPUs and failed the cadence gate with 2,399 pings despite 300 assignments and a clean SQL audit. The isolated repeat passed. The final build also passed using a fresh grid at 19.1, 79.45. The [dispatch burst](evidence/burst.txt) seeds READY orders directly and is a separate stress test.
 
-The free Vercel Hobby sandbox in Oregon used Node 24 and the public Render HTTPS endpoint. It ran the unchanged [simulator](scripts/simulate.mjs) and [HTTP client](scripts/simulation/http.mjs), checksum-verified against 1602fbe. No private database access was used for the hosted test. Safety was observed through the API and final order reads. The [earlier hosted result](hosted-evaluation-final.json) was 280 on time, 293 verified and 819 pings. Both code and client location changed. In a [separate health probe](evidence/probe.json) of 120 requests with concurrency 24, the workspace proxy reached 33 requests/s and the Oregon client reached 191 requests/s. Median app time was close to 1 ms on both. The timings depend on network path and free-tier load. The service was awake during testing. The event organizers' independent test is still pending.
+The earlier free Vercel Hobby sandbox in Oregon used Node 24 and the public Render HTTPS endpoint. It ran the unchanged [simulator](scripts/simulate.mjs) and [HTTP client](scripts/simulation/http.mjs), checksum-verified against 1602fbe. No private database access was used for the hosted test. Safety was observed through the API and final order reads. The [earlier hosted result](hosted-evaluation-final.json) was 280 on time, 293 verified and 819 pings. Both code and client location changed. In a [separate health probe](evidence/probe.json) of 120 requests with concurrency 24, the workspace proxy reached 33 requests/s and the Oregon client reached 191 requests/s. Median app time was close to 1 ms on both. The timings depend on network path and free-tier load. The service was awake during testing. The event organizers' independent test is still pending.
 
 To reproduce, set `SIM_BASE_URL` and the event test `WEBHOOK_SECRET` outside source control. Choose a grid away from previous active riders and queued orders. For a local run unset `SIM_BASE_URL`, point the client at the correct isolated database and port, and append `--audit-db` to the simulator command.
 

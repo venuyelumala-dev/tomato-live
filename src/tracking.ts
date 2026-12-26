@@ -4,7 +4,6 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
-  Req,
   Res,
   UseGuards,
   ForbiddenException,
@@ -13,11 +12,14 @@ import {
   OnApplicationShutdown,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiProduces, ApiTags } from "@nestjs/swagger";
-import { Request, Response } from "express";
+import { Response } from "express";
 import Redis from "ioredis";
 import { Order } from "@prisma/client";
 import { Auth, Current, Db, Principal } from "./core";
 
+type State = Pick<Order, "status" | "rider_id">;
+type TrackedOrder = Pick<Order, "id" | "restaurant_id" | "delivery"> & State;
+type Listener = (event: State | Point) => void;
 export type Point = { lat: number; lng: number };
 function distance(a: Point, b: Point) {
   const rad = Math.PI / 180,
@@ -50,38 +52,39 @@ export function eta(
 export class Tracking implements OnModuleInit, OnApplicationShutdown {
   private pub = new Redis(process.env.REDIS_URL!, { lazyConnect: true });
   private sub = new Redis(process.env.REDIS_URL!, { lazyConnect: true });
-  private listeners = new Map<string, Set<(event: any) => void>>();
+  private listeners = new Map<string, Set<Listener>>();
   private restaurants = new Map<string, Promise<Point>>();
   constructor(private db: Db) {}
   async onModuleInit() {
     await Promise.all([this.pub.connect(), this.sub.connect()]);
-    await this.sub.psubscribe("track:*");
     this.sub.on("pmessage", (_, channel, payload) => {
-      let event: any;
+      const listeners = this.listeners.get(channel);
+      if (!listeners) return;
+      let event: State | Point;
       try {
         event = JSON.parse(payload);
       } catch {
         return;
       }
-      for (const listener of this.listeners.get(channel.slice(6)) ?? [])
-        listener(event);
+      for (const listener of listeners) listener(event);
     });
+    await this.sub.psubscribe("track:*", "movement:*");
   }
   async onApplicationShutdown() {
     this.pub.disconnect();
     this.sub.disconnect();
   }
-  subscribe(id: string, listener: (event: any) => void) {
-    const set = this.listeners.get(id) ?? new Set();
+  subscribe(channel: string, listener: Listener) {
+    const set = this.listeners.get(channel) ?? new Set<Listener>();
     set.add(listener);
-    this.listeners.set(id, set);
+    this.listeners.set(channel, set);
     return () => {
       set.delete(listener);
-      if (!set.size) this.listeners.delete(id);
+      if (!set.size) this.listeners.delete(channel);
     };
   }
-  async publish(id: string, event: any) {
-    await this.pub.publish("track:" + id, JSON.stringify(event));
+  async publishStatus({ id, status, rider_id }: State & { id: string }) {
+    await this.pub.publish("track:" + id, JSON.stringify({ status, rider_id }));
   }
   async riderPosition(id: string): Promise<Point | null> {
     const raw = await this.pub.get("tomato:{riders}:position:" + id);
@@ -92,7 +95,9 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
     if (!point) {
       if (this.restaurants.size >= 2048)
         this.restaurants.delete(this.restaurants.keys().next().value!);
-      point = this.db.sql<Point[]>`SELECT lat, lng FROM "Actor" WHERE id = ${id}`
+      point = this.db.sql<
+        Point[]
+      >`SELECT lat, lng FROM "Actor" WHERE id = ${id}`
         .then(([value]) => value)
         .catch((error) => {
           this.restaurants.delete(id);
@@ -102,16 +107,12 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
     }
     return point;
   }
-  async snapshot(
-    order: Pick<
-      Order,
-      "id" | "status" | "rider_id" | "restaurant_id" | "delivery"
-    >,
-  ) {
+  async snapshot(order: TrackedOrder, point?: Point) {
     const restaurant = await this.restaurant(order.restaurant_id);
-    const position = order.rider_id
-      ? await this.riderPosition(order.rider_id)
-      : null;
+    const position =
+      order.rider_id && ["READY", "PICKED_UP"].includes(order.status)
+        ? (point ?? (await this.riderPosition(order.rider_id)))
+        : null;
     return {
       order_id: order.id,
       status: order.status,
@@ -119,26 +120,6 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
       location: position,
       eta_seconds: eta(order, position, restaurant),
     };
-  }
-  async location(riderId: string, point: Point) {
-    const orders = await this.db.sql<Pick<Order, "id" | "status" | "delivery" | "restaurant_id">[]>`
-      SELECT id, status, delivery, restaurant_id FROM "Order"
-      WHERE rider_id = ${riderId} AND status IN ('READY', 'PICKED_UP')`;
-    await Promise.all(
-      orders.map(async (order) =>
-        this.publish(order.id, {
-          type: "location",
-          order_id: order.id,
-          status: order.status,
-          location: point,
-          eta_seconds: eta(
-            order,
-            point,
-            await this.restaurant(order.restaurant_id),
-          ),
-        }),
-      ),
-    );
   }
 }
 @ApiTags("Tracking")
@@ -155,47 +136,114 @@ export class TrackingController {
   async stream(
     @Current() actor: Principal,
     @Param("id", ParseUUIDPipe) id: string,
-    @Req() req: Request,
     @Res() res: Response,
   ) {
-    const order = await this.db.orderById(id);
-    if (!order) throw new NotFoundException();
-    if (actor.role !== "ADMIN" && actor.id !== order.customer_id)
-      throw new ForbiddenException();
-    // Register first and buffer events until the initial snapshot is written.
-    // A status change during the database read will then follow the snapshot.
-    const buffered: any[] = [];
-    let ready = false;
-    const send = (event: any) => {
-      if (!res.destroyed)
-        res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    // Subscribe before reading, but never send data before ownership checks.
+    const pending: State[] = [];
+    let current: TrackedOrder | undefined;
+    let closed = false;
+    let unsubscribeRider: (() => void) | undefined;
+    let heartbeat: NodeJS.Timeout | undefined;
+    const send = (type: string, data: object) => {
+      if (!closed && !res.destroyed)
+        res.write(
+          `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`,
+        );
     };
-    const unsubscribe = this.tracking.subscribe(id, (event) =>
-      ready ? send(event) : buffered.push(event),
-    );
-    let snapshot: any;
-    try {
-      snapshot = await this.tracking.snapshot(order);
-    } catch (error) {
-      unsubscribe();
-      throw error;
-    }
-    res.writeHead(200, {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
+    let start!: () => void;
+    let queue = new Promise<void>((resolve) => {
+      start = resolve;
     });
-    const heartbeat = setInterval(() => {
-      if (!res.destroyed) res.write(": heartbeat\n\n");
-    }, 15000);
+    const enqueue = (state: TrackedOrder, point?: Point) => {
+      queue = queue
+        .then(async () => {
+          if (closed) return;
+          // A dropped Pub/Sub message must never expose a rider's next trip.
+          if (point) {
+            const active = await this.db.orderById(id);
+            if (
+              !active ||
+              active.rider_id !== state.rider_id ||
+              !["READY", "PICKED_UP"].includes(active.status)
+            )
+              return;
+          }
+          send(
+            point ? "location" : "status",
+            await this.tracking.snapshot(state, point),
+          );
+        })
+        .catch(() => {
+          res.destroy();
+        });
+    };
+    const bind = (state: TrackedOrder) => {
+      unsubscribeRider?.();
+      current = state;
+      if (state.rider_id && ["READY", "PICKED_UP"].includes(state.status)) {
+        unsubscribeRider = this.tracking.subscribe(
+          "movement:" + state.rider_id,
+          (event) => {
+            if ("lat" in event) enqueue(state, event);
+          },
+        );
+      }
+    };
+    const update = (event: State) => {
+      if (!current) return;
+      // Concurrent HTTP responses can publish commits out of sequence.
+      const sequence = [
+        "PLACED",
+        "ACCEPTED",
+        "READY",
+        "PICKED_UP",
+        "DELIVERED",
+        "CANCELLED",
+      ];
+      if (
+        sequence.indexOf(event.status) < sequence.indexOf(current.status) ||
+        (current.rider_id && !event.rider_id)
+      )
+        return;
+      const next = { ...current, ...event };
+      bind(next);
+      enqueue(next);
+    };
+    const unsubscribe = this.tracking.subscribe("track:" + id, (event) => {
+      if ("status" in event) current ? update(event) : pending.push(event);
+    });
     const close = () => {
+      closed = true;
+      start();
       clearInterval(heartbeat);
       unsubscribe();
+      unsubscribeRider?.();
     };
-    req.on("close", close);
-    send({ type: "snapshot", ...snapshot });
-    ready = true;
-    for (const event of buffered) send(event);
+    res.once("close", close);
+    try {
+      const latest = await this.db.orderById(id);
+      if (!latest) throw new NotFoundException();
+      if (actor.role !== "ADMIN" && actor.id !== latest.customer_id)
+        throw new ForbiddenException();
+      if (closed) return;
+      bind(latest);
+      for (const state of pending) update(state);
+      const snapshot = await this.tracking.snapshot(latest);
+      if (closed) return;
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      });
+      send("snapshot", snapshot);
+      start();
+      heartbeat = setInterval(() => {
+        if (!res.destroyed) res.write(": heartbeat\n\n");
+      }, 15000);
+    } catch (error) {
+      close();
+      throw error;
+    }
   }
 }

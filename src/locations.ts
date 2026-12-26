@@ -12,7 +12,8 @@ const prefix = "tomato:{riders}:position:";
 // Store only the last fix. Both the coordinates and the online TTL change atomically.
 const ping = `
   redis.call("GEOADD", KEYS[1], ARGV[1], ARGV[2], ARGV[3])
-  return redis.call("SET", KEYS[2], ARGV[4], "EX", 60)
+  redis.call("SET", KEYS[2], ARGV[4], "EX", 60)
+  return redis.call("PUBLISH", "movement:" .. ARGV[3], ARGV[4])
 `;
 const nearby = `
   local ids = redis.call("GEOSEARCH", KEYS[1], "FROMLONLAT", ARGV[1], ARGV[2],
@@ -107,6 +108,19 @@ export class Locations {
         id,
         JSON.stringify(point),
       ),
+    );
+  }
+
+  async supportRetryAfter(actorId: string) {
+    return this.request(
+      this.redis.eval(
+        `local count = redis.call("INCR", KEYS[1])
+       if count == 1 then redis.call("EXPIRE", KEYS[1], 60) end
+       if count > 10 then return math.max(1, redis.call("TTL", KEYS[1])) end
+       return 0`,
+        1,
+        "tomato:support:" + actorId,
+      ) as Promise<number>,
     );
   }
 

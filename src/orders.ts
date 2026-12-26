@@ -117,10 +117,7 @@ export class Orders {
       )
       SELECT * FROM changed`;
     if (!changed) throw new ConflictException("Order changed");
-    await this.tracking.publish(id, {
-      type: "status",
-      ...(await this.tracking.snapshot(changed)),
-    });
+    await this.tracking.publishStatus(changed);
     return view(changed);
   }
 }

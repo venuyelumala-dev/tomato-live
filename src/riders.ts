@@ -73,7 +73,6 @@ export class Riders {
     // Redis only. A ping cannot grant dispatch eligibility: the worker also
     // checks the current database role and available capacity under lock.
     await this.locations.update(id, point);
-    await this.tracking.location(id, point);
     return { ok: true };
   }
 
@@ -143,10 +142,7 @@ export class Riders {
       if (!assigned) throw new ConflictException("Offer expired or order unavailable");
       return assigned;
     });
-    await this.tracking.publish(orderId, {
-      type: "status",
-      ...(await this.tracking.snapshot(order)),
-    });
+    await this.tracking.publishStatus(order);
     return { order_id: orderId, rider_id: id, offer_id: offerId };
   }
 }

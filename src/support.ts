@@ -5,9 +5,18 @@ import {
   Injectable,
   NotFoundException,
   Post,
+  Res,
+  HttpException,
   UseGuards,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiProperty, ApiTags } from "@nestjs/swagger";
+import { Locations } from "./locations";
+import { Response } from "express";
+import {
+  ApiResponse,
+  ApiBearerAuth,
+  ApiProperty,
+  ApiTags,
+} from "@nestjs/swagger";
 import { IsIn, IsUUID } from "class-validator";
 import { Order } from "@prisma/client";
 import { Auth, Current, Db, Principal } from "./core";
@@ -32,6 +41,7 @@ export class SupportTools {
     return order;
   }
   async getRiderLocation(order: Order) {
+    if (!["READY", "PICKED_UP"].includes(order.status)) return null;
     return order.rider_id ? this.tracking.riderPosition(order.rider_id) : null;
   }
   async getOrderEta(order: Order) {
@@ -60,8 +70,26 @@ export class SupportTools {
 @Controller("api/support")
 @UseGuards(Auth)
 export class SupportController {
-  constructor(private tools: SupportTools) {}
-  @Post("ask") async ask(@Current() actor: Principal, @Body() input: Ask) {
+  constructor(
+    private tools: SupportTools,
+    private store: Locations,
+  ) {}
+  @ApiResponse({
+    status: 429,
+    description:
+      "10 questions per authenticated actor per minute. See Retry-After.",
+  })
+  @Post("ask")
+  async ask(
+    @Current() actor: Principal,
+    @Body() input: Ask,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const seconds = await this.store.supportRetryAfter(actor.id);
+    if (seconds) {
+      res.setHeader("Retry-After", seconds);
+      throw new HttpException("Too many support requests", 429);
+    }
     const order = await this.tools.getOrderStatus(input.order_id, actor);
     const position = await this.tools.getRiderLocation(order);
     const eta = await this.tools.getOrderEta(order);
@@ -93,12 +121,17 @@ export class SupportController {
               : reason === "ON_TIME"
                 ? "Your order has been delivered."
                 : `I cannot confirm a delay reason from the available order data. Your order is ${status.toLowerCase().replace("_", " ")}.`;
+    let source = "verified_fallback";
     return {
       answer: await this.modelAnswer(
         input.question,
         { status, eta, reason, position },
         answer,
+        () => {
+          source = "gemini_tools";
+        },
       ),
+      answer_source: source,
       order_status: status,
       eta_seconds: eta,
       delay_reason: reason,
@@ -113,6 +146,7 @@ export class SupportController {
       position: unknown;
     },
     fallback: string,
+    onVerified?: () => void,
   ) {
     if (!process.env.GEMINI_API_KEY) return fallback;
     try {
@@ -197,7 +231,7 @@ export class SupportController {
         get_delay_reason: facts.reason,
       };
       for (const tool of called.tool_calls) {
-        if (!(tool.function.name in values)) return fallback;
+        if (!Object.hasOwn(values, tool.function.name)) return fallback;
         messages.push({
           role: "tool",
           tool_call_id: tool.id,
@@ -208,9 +242,10 @@ export class SupportController {
       const answer = final.content?.trim();
       // The model selects wording from server-created facts. It cannot add
       // another status or an unsupported delay claim to the customer reply.
-      return typeof answer === "string" && safeAnswers.includes(answer)
-        ? answer
-        : fallback;
+      if (typeof answer !== "string" || !safeAnswers.includes(answer))
+        return fallback;
+      onVerified?.();
+      return answer;
     } catch {
       return fallback;
     }

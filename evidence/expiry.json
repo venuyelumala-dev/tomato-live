@@ -1,0 +1,10 @@
+{
+  "startedAt": "2026-12-26T04:52:10.005Z",
+  "target": "https://tomato-live-api-whcb.onrender.com",
+  "nearestOffered": true,
+  "replacementObservedAfterMs": 30768,
+  "lateAccept": 409,
+  "secondNearestDelivered": true,
+  "silenceMs": 61729,
+  "onlyRefreshedRiderDelivered": true
+}

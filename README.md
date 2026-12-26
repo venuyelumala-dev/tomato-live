@@ -3,6 +3,16 @@
 NestJS API with PostgreSQL. Postgres.js serves runtime queries; Prisma manages schema migrations and database audits. Node 24 and Docker Compose required.
 The API and an asynchronous dispatch worker run in one NestJS process. PostgreSQL stores orders, queue entries and reservations. Redis 7 stores live locations.
 
+## Storefront walkthrough
+
+Open the [demo storefront](https://tomato-live-api-whcb.onrender.com/) or visit `/` on the local server. Browse the sample menu, pick an area, add a dish and place the demo order. Choose **Run delivery demo** for automatic progression, or use the restaurant and rider buttons one step at a time. Ask support questions during delivery. Closing the tracking dialog pauses the walkthrough. Reopen it from **My orders** to continue.
+
+This is a single-browser demonstration. Menu items, prices, ratings and area names are sample content. The browser keeps the cart, line items, order references and demo credentials in session storage. Favorites persist locally. Orders, payments, dispatch, tracking and support use the server. Rider movement follows a simulated route with real API pings. The strip shows progress along that route, not a street map.
+
+Checkout requires `EVAL_ENABLED=true`. Each demo session creates synthetic actors in a separate randomized area. The payment simulator accepts only its own customer and restaurant pair and submits the stored total to the existing signed webhook over loopback. No real payments are taken. Never enable the evaluation fixture issuer on a production commerce service.
+
+Assets are served locally. Food photos come from Unsplash. Plus Jakarta Sans and Lucide icons include their licenses under `public/`.
+
 ## Before a live demo
 
 Run `node scripts/preflight.mjs` just before the demo. It targets the public Render service by default. Set `SIM_BASE_URL` to check another environment. The command waits up to 90 seconds for the database and Redis health check, then verifies Swagger and ten documented API operations. It exits with an error on failure. It creates no orders and requires no secrets. See the [warm service check](evidence/preflight.json). A simulated initial 503 also recovered on the second attempt.

@@ -2,3 +2,14 @@ node_modules/
 dist/
 .env
 *.log
+
+# Generated local reports
+/EVALUATION.md
+/evidence/*.json
+/evidence/*.txt
+/evaluation-run*.json
+/hosted-evaluation*.json
+/hosted-repeat*.json
+/route.json
+/support-check.json
+/local-results/

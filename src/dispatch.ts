@@ -8,7 +8,26 @@ import { Db } from "./core";
 import { Locations } from "./locations";
 import { GeoPoint } from "./dto";
 
-type Job = GeoPoint & { order_id: string; offer_id: string | null };
+type Job = GeoPoint & {
+  order_id: string;
+  restaurant_id: string;
+  offer_id: string | null;
+  aged: boolean;
+};
+
+type Search = { job: Job; ids: string[]; demand: number };
+export function surge(demand: number, online: number) {
+  return demand > online;
+}
+
+// Preserve due order after five seconds. Otherwise, scarce pickup areas get
+// first access to overlapping rider pools. Never reorder a rider distance list.
+export function comparePressure(a: Search, b: Search) {
+  if (a.job.aged || b.job.aged) return Number(b.job.aged) - Number(a.job.aged);
+  return (
+    Math.max(1, b.demand / b.ids.length) - Math.max(1, a.demand / a.ids.length)
+  );
+}
 
 @Injectable()
 export class DispatchWorker {
@@ -44,7 +63,8 @@ export class DispatchWorker {
       // Read a bounded page without holding locks during Redis calls. Every
       // write below must re-claim a still-due job before changing anything.
       const jobs = await this.db.sql<Job[]>`
-        SELECT j.order_id, r.lat, r.lng, f.offer_id
+        SELECT j.order_id, o.restaurant_id, r.lat, r.lng, f.offer_id,
+          j.created_at <= (statement_timestamp() AT TIME ZONE 'UTC') - interval '5 seconds' AS aged
         FROM "DispatchJob" j
         JOIN "Order" o ON o.id = j.order_id
         JOIN "Actor" r ON r.id = o.restaurant_id
@@ -60,36 +80,57 @@ export class DispatchWorker {
   }
 
   private async dispatch(jobs: Job[]) {
-    // Orders at one pickup point can share a proximity search in this page.
-    // Capacity is always checked individually under the PostgreSQL rider lock.
+    const sql = this.db.sql;
     const searches = new Map<string, Promise<string[]>>();
     const empty: string[] = [];
-    const work: (() => Promise<void>)[] = [];
-    for (const job of jobs) {
-      if (job.offer_id) {
-        work.push(() => this.expire(job));
-        continue;
+    const expiring = jobs.filter((j) => j.offer_id);
+    const waiting = jobs.filter((j) => !j.offer_id);
+    for (const job of waiting) {
+      if (!searches.has(job.restaurant_id)) {
+        searches.set(
+          job.restaurant_id,
+          this.locations.nearest(job).catch((err) => {
+            if (err instanceof ServiceUnavailableException) return [];
+            throw err;
+          }),
+        );
       }
-      const key = job.lat + "," + job.lng;
-      if (!searches.has(key)) {
-        searches.set(key, this.locations.nearest(job).catch((err) => {
-          if (err instanceof ServiceUnavailableException) return [];
-          throw err;
-        }));
-      }
-      const search = searches.get(key)!;
-      work.push(async () => {
-        const ids = await search;
-        if (ids.length) await this.reserveAndOffer(job.order_id, ids);
-        else empty.push(job.order_id);
-      });
     }
 
-    // Leave pool capacity for HTTP requests. Each claim holds at most one rider.
+    // Count only active dispatch jobs (including unanswered offers), never
+    // historical deliveries. Query once per page, concurrently with Redis.
+    const counts = waiting.length
+      ? await sql<{ restaurant_id: string; n: number }[]>`
+      SELECT o.restaurant_id, count(*)::int AS n FROM "DispatchJob" j
+      JOIN "Order" o ON o.id = j.order_id
+      WHERE o.restaurant_id = ANY(${sql.array([...searches.keys()])}::text[])
+      GROUP BY o.restaurant_id`
+      : [];
+    const demand = new Map(counts.map((row) => [row.restaurant_id, row.n]));
+    const candidates: Search[] = [];
+    for (const job of waiting) {
+      const ids = await searches.get(job.restaurant_id)!;
+      if (ids.length)
+        candidates.push({
+          job,
+          ids,
+          demand: demand.get(job.restaurant_id) ?? 1,
+        });
+      else empty.push(job.order_id);
+    }
+    const work = expiring.map((job) => () => this.expire(job));
+    for (const item of candidates.sort(comparePressure)) {
+      work.push(() =>
+        this.reserveAndOffer(item.job.order_id, item.ids, item.demand),
+      );
+    }
+    // Leave pool capacity for HTTP traffic. Deadline checks remain in SQL.
     const queue = work.values();
-    await Promise.all(Array.from({ length: 4 }, async () => {
-      for (const claim of queue) await claim();
-    }));
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (const claim of queue) await claim();
+      }),
+    );
     if (empty.length) {
       const sql = this.db.sql;
       await sql`
@@ -118,7 +159,11 @@ export class DispatchWorker {
       UPDATE "Actor" a SET used = used - 1 FROM expired e WHERE a.id = e.rider_id`;
   }
 
-  private async reserveAndOffer(orderId: string, ids: string[]) {
+  private async reserveAndOffer(
+    orderId: string,
+    ids: string[],
+    demand: number,
+  ) {
     // Preserve GEOSEARCH's distance ranking among untried riders. After all
     // have timed out, retry least recently offered first, with a short cooldown.
     // Wait for the nearest rider's row and recheck capacity under the lock.
@@ -127,10 +172,10 @@ export class DispatchWorker {
     const sql = this.db.sql;
     await sql`
       WITH locked AS (
-        SELECT order_id FROM "DispatchJob" WHERE order_id = ${orderId}
+        SELECT order_id,created_at FROM "DispatchJob" WHERE order_id = ${orderId}
           AND due <= statement_timestamp() FOR UPDATE SKIP LOCKED
       ), candidate AS (
-        SELECT a.id
+        SELECT a.id, nearby.rank::int AS rank
         FROM unnest(${sql.array(ids)}::text[]) WITH ORDINALITY AS nearby(id, rank)
         JOIN "Actor" a ON a.id = nearby.id
         LEFT JOIN (
@@ -144,14 +189,16 @@ export class DispatchWorker {
       ), reserved AS (
         UPDATE "Actor" a SET used = a.used + 1 FROM candidate
         WHERE a.id = candidate.id AND a.used < a.capacity
-        RETURNING a.id
+        RETURNING a.id,candidate.rank
       ), offered AS (
-        INSERT INTO "Offer" (offer_id,order_id,rider_id)
-        SELECT ${randomUUID()}, ${orderId}, id FROM reserved
+        INSERT INTO "Offer" (offer_id,order_id,rider_id,open_orders,nearby_count,rider_rank,ready_at)
+        SELECT ${randomUUID()}, ${orderId}, reserved.id, ${demand}, ${ids.length}, reserved.rank, locked.created_at
+        FROM reserved CROSS JOIN locked
         RETURNING expires_at
       )
       UPDATE "DispatchJob" SET due = COALESCE(
-        (SELECT expires_at FROM offered), clock_timestamp() + interval '1 second'
+        (SELECT expires_at FROM offered), clock_timestamp() +
+          ${surge(demand, ids.length) ? 500 : 1000}::integer * interval '1 millisecond'
       ) WHERE order_id IN (SELECT order_id FROM locked)`;
   }
 }

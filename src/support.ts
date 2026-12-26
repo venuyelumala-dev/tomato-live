@@ -51,6 +51,7 @@ export class SupportTools {
     return (await this.tracking.snapshot(order)).eta_seconds;
   }
   classifyDelay(order: Order, online: boolean) {
+    if (order.status === "CANCELLED") return "UNKNOWN";
     if (order.status === "DELIVERED")
       return order.updated_at.getTime() - order.created_at.getTime() >
         45 * 60_000
@@ -128,13 +129,16 @@ export class SupportController {
       );
       if (verified) {
         this.retryPrimaryAt = 0;
+        // The order can change while the provider is responding.
+        const fresh = await read(expected);
         return {
-          ...current.result,
-          answer,
+          ...fresh.result,
+          answer: fresh.answer === current.answer ? answer : fresh.answer,
           answer_source: "gemini_tools",
           provider_model: this.primary,
           provider_tools: providerTools,
-          answer_mode: "verified_text",
+          answer_mode:
+            fresh.answer === current.answer ? "verified_text" : "tool_result",
         };
       }
       // Do not spend the primary timeout on every customer during an outage.

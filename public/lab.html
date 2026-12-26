@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dispatch lab · Tomato Live</title>
+    <link rel="icon" href="/store/tomato.svg" />
+    <link rel="stylesheet" href="/store/style.css" />
+    <link rel="stylesheet" href="/store/lab.css" />
+    <script type="module" src="/store/lab.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="/"
+          ><img src="/store/tomato.svg" alt="" />Tomato<span>Live</span></a
+        >
+        <nav aria-label="Site">
+          <a href="/#menu">Menu</a><a href="/#orders">My orders</a
+          ><a href="/#favorites">Favorites</a>
+          <a href="/store/lab.html" aria-current="page" class="active"
+            >Dispatch lab</a
+          >
+        </nav>
+        <a class="outline" href="/docs"
+          >API docs
+          <svg class="i" aria-hidden="true">
+            <use href="/store/icons.svg#external-link" /></svg
+        ></a>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="intro">
+        <div>
+          <h1>Two orders. <span>One ride.</span></h1>
+          <p>
+            Follow two demo orders through the live dispatch queue, from payment
+            to doorstep.
+          </p>
+        </div>
+        <button class="primary" id="run">
+          <span>Run live demo</span
+          ><svg class="i" aria-hidden="true">
+            <use href="/store/icons.svg#arrow-right" />
+          </svg>
+        </button>
+      </div>
+      <div class="board">
+        <section class="journey" aria-label="Delivery route">
+          <div class="map">
+            <svg
+              class="roads"
+              viewBox="0 0 700 320"
+              role="img"
+              aria-label="Illustrated route from the kitchen to stop A, then stop B"
+            >
+              <defs>
+                <pattern
+                  id="streets"
+                  patternUnits="userSpaceOnUse"
+                  width="148"
+                  height="104"
+                  patternTransform="rotate(-12)"
+                >
+                  <rect fill="#f6f3eb" width="148" height="104" />
+                  <path
+                    d="M0 0H148M0 52H148M0 0V104M98 0V104"
+                    fill="none"
+                    stroke="#fff"
+                    stroke-width="8"
+                  />
+                  <g fill="#eeeade">
+                    <rect x="10" y="11" width="76" height="30" rx="6" />
+                    <rect x="110" y="11" width="26" height="30" rx="6" />
+                    <rect x="34" y="64" width="52" height="28" rx="6" />
+                  </g>
+                </pattern>
+                <path
+                  id="way"
+                  d="M88 217H190Q208 217 208 199V158Q208 140 226 140H470Q488 140 488 122V102Q488 84 506 84H609"
+                />
+              </defs>
+              <rect width="700" height="320" fill="url(#streets)" />
+              <path
+                d="M-20 105Q34 143 105 72T320 -18"
+                fill="none"
+                stroke="#c2e4f5"
+                stroke-width="37"
+              />
+              <g fill="#d3e9c5" transform="rotate(-12)">
+                <rect x="12" y="9" width="73" height="31" rx="7" />
+                <rect x="299" y="274" width="84" height="73" rx="9" />
+                <rect x="517" y="338" width="80" height="75" rx="7" />
+              </g>
+              <path
+                d="M371 340L462 247Q483 226 514 226H720M32 -18L350 378"
+                stroke="white"
+                stroke-width="15"
+                fill="none"
+              />
+              <g fill="none" stroke-linecap="round">
+                <use href="#way" stroke="#fff" stroke-width="19" />
+                <use
+                  href="#way"
+                  stroke="#aaa198"
+                  stroke-width="5"
+                  stroke-dasharray="7 10"
+                />
+                <use
+                  href="#way"
+                  id="progress"
+                  stroke="#ed382b"
+                  stroke-width="7"
+                />
+              </g>
+              <g class="labels" fill="#211f24" text-anchor="middle">
+                <rect x="30" y="248" width="116" height="38" rx="12" />
+                <text x="88" y="274">Kitchen</text>
+                <rect x="281" y="73" width="94" height="38" rx="12" />
+                <text x="328" y="99">Stop A</text>
+                <rect x="562" y="116" width="94" height="38" rx="12" />
+                <text x="609" y="142">Stop B</text>
+              </g>
+              <g class="pins">
+                <g transform="translate(88 217)">
+                  <circle r="24" />
+                  <use
+                    class="i"
+                    href="/store/icons.svg#store"
+                    x="-13"
+                    y="-13"
+                    width="26"
+                    height="26"
+                  />
+                </g>
+                <g transform="translate(328 140)" id="pinA">
+                  <circle r="24" />
+                  <use
+                    class="i"
+                    href="/store/icons.svg#house"
+                    x="-13"
+                    y="-13"
+                    width="26"
+                    height="26"
+                  />
+                </g>
+                <g transform="translate(609 84)" id="pinB">
+                  <circle r="24" />
+                  <use
+                    class="i"
+                    href="/store/icons.svg#house"
+                    x="-13"
+                    y="-13"
+                    width="26"
+                    height="26"
+                  />
+                </g>
+                <g id="bike">
+                  <circle r="26" />
+                  <use
+                    class="i"
+                    href="/store/icons.svg#bike"
+                    x="-15"
+                    y="-15"
+                    width="30"
+                    height="30"
+                  />
+                </g>
+              </g>
+            </svg>
+            <small>Simulated route</small>
+          </div>
+          <div class="metrics">
+            <div>Separate trips<strong id="separate">—</strong></div>
+            <div>Shared route<strong id="route">—</strong></div>
+            <div>Distance saved<strong id="saved">—</strong></div>
+          </div>
+        </section>
+        <section class="story">
+          <h2>Delivery timeline</h2>
+          <ol>
+            <li>Both orders paid and ready</li>
+            <li>Rider accepts both offers</li>
+            <li>One pickup at the kitchen</li>
+            <li>Delivered to stop A</li>
+            <li>Delivered to stop B</li>
+          </ol>
+          <div class="notice" role="status" id="message">
+            Two simulated payments. No real charges.
+          </div>
+        </section>
+      </div>
+      <section class="tickets">
+        <h2>Dispatch receipts</h2>
+        <p>
+          Each receipt records the queue and rider availability when the worker
+          selected a rider.
+        </p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Dispatch</th>
+                <th>Open orders</th>
+                <th>Nearby riders</th>
+                <th>Distance rank</th>
+                <th>Ready to offer</th>
+                <th>Reply time</th>
+              </tr>
+            </thead>
+            <tbody id="receipts">
+              <tr>
+                <td colspan="7">Run the demo to see both assignments.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Surge priority applies when open orders at a kitchen outnumber nearby
+          online riders. Rank 1 means closest. Distances compare straight-line
+          outbound trips. The illustration is schematic and the demo compresses
+          travel time.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

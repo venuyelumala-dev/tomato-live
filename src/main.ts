@@ -31,6 +31,8 @@ import { DispatchWorker } from "./dispatch";
 import { Locations } from "./locations";
 import { SupportController, SupportTools } from "./support";
 import { Tracking, TrackingController } from "./tracking";
+import { Routes } from "./routes";
+import { DispatchReceipt } from "./receipt";
 import { Riders } from "./riders";
 import { Orders } from "./orders";
 import { Payments } from "./payments";
@@ -194,6 +196,8 @@ class Storefront {
     Orders,
     Payments,
     Riders,
+    Routes,
+    DispatchReceipt,
     TrackingController,
     SupportController,
     DispatchExplainer,

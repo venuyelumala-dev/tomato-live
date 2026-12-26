@@ -44,7 +44,37 @@ test("30s expiry moves to next nearest, 60s silence excludes the closest rider",
     0,
   );
 
+  // Subscribe midway through a fix's lifetime. SSE must clear the old ETA
+  // even though Redis sends no movement event when the location expires.
+  const response = await fetch(
+    "http://127.0.0.1:" + process.env.PORT + "/api/orders/" + order + "/track",
+    {
+      headers: { Authorization: "Bearer " + customer.token },
+      signal: AbortSignal.timeout(38000),
+    },
+  );
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  t.after(() => reader.cancel());
+  let buffer = "";
+  const nextEvent = async () => {
+    while (true) {
+      while (!buffer.includes("\n\n")) {
+        const { done, value } = await reader.read();
+        assert.ok(!done);
+        buffer += value;
+      }
+      const event = buffer.slice(0, buffer.indexOf("\n\n"));
+      buffer = buffer.slice(event.length + 2);
+      if (event.startsWith("event:"))
+        return JSON.parse(event.split("data: ")[1]);
+    }
+  };
+  assert.ok((await nextEvent()).location);
   await sleep(Math.max(0, start + 60500 - Date.now()));
+  const offline = await nextEvent();
+  assert.equal(offline.type, "location");
+  assert.equal(offline.location, null);
+  assert.equal(offline.eta_seconds, null);
   await ping(third, 0.02);
   const later = await ready();
   const fallback = await waitFor(async () => (await offers(third))[0]);
@@ -58,4 +88,6 @@ test("30s expiry moves to next nearest, 60s silence excludes the closest rider",
   await call(acceptPath(first, original), {}, first, {}, 409);
   await call(acceptPath(first, (await offers(first))[0]), {}, first, {}, 200);
   await call(acceptPath(third, fallback), {}, third, {}, 200);
+  await ping(second, 0.01);
+  assert.ok((await nextEvent()).location);
 });

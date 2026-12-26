@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { NextFunction, Request, Response } from "express";
 import {
   Controller,
   Get,
@@ -106,6 +107,19 @@ class App {}
 async function start() {
   const app = await NestFactory.create(App, { rawBody: true });
   app.enableShutdownHooks();
+  // Separate application time (including guards) from transit and proxy delay.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const started = performance.now();
+    const json = res.json;
+    res.json = function (body) {
+      res.setHeader(
+        "Server-Timing",
+        "app;dur=" + (performance.now() - started).toFixed(2),
+      );
+      return json.call(res, body);
+    };
+    next();
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

@@ -72,9 +72,23 @@ The run deliberately begins its last order wave before the two-minute mark. All 
 
 `GET /api/orders/{id}/track` is an authenticated customer SSE stream. Send `Authorization: Bearer <customer JWT>`, accept `text/event-stream`, and reconnect to obtain a new `snapshot`. The stream sends `snapshot`, `status`, and `location` events. Each contains the current order status and an `eta_seconds` value where one can be calculated. Redis Pub/Sub carries events across app instances. Heartbeats are sent every 15 seconds. The rider sends location pings through the existing API. A completed order has ETA 0. Other missing location data produces `null`.
 
-The ETA uses Haversine distance, a 1.3 road multiplier, 22 km/h average speed, and a 3-minute pickup allowance before pickup. It is an estimate without live traffic information. `POST /api/support/ask` takes `{"order_id":"<UUID>","question":"where is my order?"}` or `{"order_id":"<UUID>","question":"why is it late?"}`. The caller must own the order or be an admin. The response includes `provider_tools` (allowlisted tool names requested by the model), `answer_source` (`gemini_tools` for an accepted provider reply or `verified_fallback` for a deterministic answer), `answer`, `order_status`, `eta_seconds`, and `delay_reason`. Support reads order status, rider location, and ETA through restricted backend tools. It classifies rider assignment delay after five minutes and general delivery delay after 45 minutes. Without supporting evidence, the reason is `UNKNOWN`.
+The ETA uses Haversine distance, a 1.3 road multiplier, 22 km/h average speed, and a 3-minute pickup allowance before pickup. It is an estimate without live traffic information. `POST /api/support/ask` takes `{"order_id":"<UUID>","question":"where is my order?"}` or `{"order_id":"<UUID>","question":"why is it late?"}`. The caller must own the order or be an admin. The response includes `provider_tools` (allowlisted tool names requested by the model), `answer_source` (`gemini_tools` for successful provider tool use or `verified_fallback` for a local answer), `answer`, `order_status`, `eta_seconds`, and `delay_reason`. Support reads order status, rider location, and ETA through restricted backend tools. It classifies rider assignment delay after five minutes and general delivery delay after 45 minutes. Without supporting evidence, the reason is `UNKNOWN`.
 
-Set `GEMINI_API_KEY` to use Gemma 4 through the Gemini API's OpenAI-compatible endpoint. The default model is `gemma-4-31b-it`; set `GEMINI_MODEL` to override it. The model must call the restricted tools first and choose from server-created answers based on the order facts. Any other answer falls back to the grounded deterministic response. The same fallback applies if the key is absent or the provider fails. A transient HTTP 429 or 503 is retried once, within an eight-second overall budget shared by both provider calls and the retry. `test/support-model.mjs` verifies the tool-call flow with a mock provider, including invented-status rejection and provider failure. A live check confirmed that this model is available and supports function calling, while follow-up responses intermittently returned HTTP 503 or timed out. Grounded fallback remains necessary.
+### Gemini availability
+
+Set `GEMINI_API_KEY` in the service secret store. The same key is used for both models. Never put the key in the repository or a request to the Tomato API. The endpoint checks ownership before provider access. The provider has a shared eight-second deadline.
+
+1. The primary model defaults to `gemma-4-31b-it` (`GEMINI_MODEL`). It requests tools and selects wording from verified order facts. A 429 or 503 may be retried once within the primary budget. Only an exact match to the server’s allowed wording is accepted.
+2. With failover enabled, the primary gets up to 2.8 seconds. On failure the API tries `gemini-3.1-flash-lite` (`GEMINI_FALLBACK_MODEL`) through Gemini’s native function-calling API. Further questions skip the unavailable primary for 60 seconds per server process. The backup receives the approved question and tool declarations. Its per-question allowlist requires `get_order_status` for location and `get_delay_reason` for lateness. It cannot choose an order ID. The server validates the requested tool, checks access again, and renders its result from fresh order data. Set `GEMINI_FALLBACK_MODEL=off` to use only the primary with the full eight seconds.
+3. Without a key, or if neither model supplies a valid response, the API returns a deterministic answer from the same order tools. No model gets credit for this answer.
+
+| `answer_source` | `answer_mode` | Meaning |
+| --- | --- | --- |
+| `gemini_tools` | `verified_text` | The primary picked a verified answer after using tools. |
+| `gemini_tools` | `tool_result` | Gemini selected a tool and the server formatted its result. |
+| `verified_fallback` | `deterministic` | The backend answered directly and `provider_model` is null. |
+
+`provider_model` identifies the model used for a verified answer. `provider_tools` lists validated tool requests. Check `answer_source` too, since a model may call tools and then fail to produce safe text.
 
 Day 3 review fixed two edge cases. Completed orders are classified against the 45-minute target instead of automatically marked on time. The SSE gateway buffers live events while obtaining the initial snapshot, then sends that snapshot followed by the buffered events. `test/support-classifier.mjs` and `test/day3.mjs` verify these behaviours.
 
@@ -91,7 +105,7 @@ Run `SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com node --env-file=.env
 
 [Render API](https://tomato-live-api-whcb.onrender.com/health) · [Swagger](https://tomato-live-api-whcb.onrender.com/docs) · [OpenAPI](https://tomato-live-api-whcb.onrender.com/docs-json)
 
-The final tested API is [81e0729](https://github.com/venuyelumala-dev/tomato-live/commit/81e07297a8e1684f9c94ae6c6324b2c0c14b4729). It adds an eight-second Gemini deadline to the [59dc0be](https://github.com/venuyelumala-dev/tomato-live/commit/59dc0bef77885cc7fc43b3aef3e7c1f7598fbd56) tracking changes. Render deployed both revisions on the existing free Oregon service.
+The last full dispatch benchmark used [81e0729](https://github.com/venuyelumala-dev/tomato-live/commit/81e07297a8e1684f9c94ae6c6324b2c0c14b4729). It adds an eight-second Gemini deadline to the [59dc0be](https://github.com/venuyelumala-dev/tomato-live/commit/59dc0bef77885cc7fc43b3aef3e7c1f7598fbd56) tracking changes. Render deployed both revisions on the existing free Oregon service.
 
 All runs used the repository simulator with 100 riders, capacity two, 20 restaurants and 300 paid orders. Pings were scheduled every five seconds and polls every two seconds. The final wave began at 112.8 seconds. The assignment cutoff stayed at 120 seconds. The simulator allows riders to finish accepted trips after the cutoff, without further polling. Follow the column links for the original JSON with per-order timings.
 
@@ -124,11 +138,19 @@ node evidence/probe.mjs
 
 [All 11 final tests passed](evidence/regression-final.txt) after the [first 10-test suite](evidence/regression.txt), including simultaneous accepts, delivery races and admin access. [Hosted smoke checks](evidence/smoke-final.json) and the [initial run](evidence/smoke.json) cover the docs, authorization, payment gate, forged, stale and replayed signatures, nearest assignment, duplicate acceptance, SSE movement (450 → 60 → 0 seconds), support and throttling. The [hosted expiry check](evidence/expiry.json) observed the replacement after 30.768 seconds, HTTP 409 on late acceptance, and assignment only to the refreshed rider after the nearer riders were silent for 61.729 seconds.
 
-### Support verification and remaining limit
+### Live support verification
 
-In the [initial support check](evidence/ai-live.json) and [repeat](evidence/ai-recheck.json), a stalled provider delayed responses by up to 45.493 seconds. The final build uses a single eight-second provider deadline. [Final smoke](evidence/smoke-final.json) and [additional support checks](evidence/ai-final.json) verified answers for DELIVERED, PLACED and CANCELLED, with ON_TIME or UNKNOWN based on the order facts. The fallback answers used the backend support tools and did not attribute a delay without evidence.
+The [first failover attempt](evidence/support-live-first.json) used Gemini for the status question and the deterministic fallback for the delay question. A [second order](evidence/support-states-first.json) showed the same pattern. Commit [2a37627](https://github.com/venuyelumala-dev/tomato-live/commit/2a376277a3f35c93bf11c082c869f4733c1813f9) restricted the allowed tool per question. In the [repeat check](evidence/support-states.json), Gemini 3.1 Flash-Lite called both tools successfully and the API returned the actual PLACED and CANCELLED states. [All 14 regression tests](evidence/support-regression.txt) passed.
 
-**Live Gemini tool calling remains unverified.** The [sanitized Render logs](evidence/deployment.json) show one HTTP 503 and three timeouts. Both questions returned `answer_source=verified_fallback` with an empty `provider_tools` array in these checks. Mock tests exercised successful model tool calls, retries and rejection of invented answers. To verify recovery, rerun the smoke check and look for `answer_source=gemini_tools` with a nonempty list of provider tools.
+The [live rider check](evidence/support-live.json) on the same release verified a 474-second ETA while the rider was online and `RIDER_OFFLINE` with a null ETA after 61.504 seconds of silence. A different customer received HTTP 403. Gemini 3.1 Flash-Lite supplied both tool calls. The server generated the wording from the returned order data. The primary Gemma model remained intermittent, so these results verify the backup path.
+
+In the [initial support check](evidence/ai-live.json) and [repeat](evidence/ai-recheck.json), a stalled provider delayed responses by up to 45.493 seconds. Commit `81e0729` added a single eight-second provider deadline. [Final smoke](evidence/smoke-final.json) and [additional support checks](evidence/ai-final.json) verified answers for DELIVERED, PLACED and CANCELLED, with ON_TIME or UNKNOWN based on the order facts. The fallback answers used the backend support tools and did not attribute a delay without evidence.
+
+Before failover, the [sanitized Render logs](evidence/deployment.json) show one HTTP 503 and three timeouts. Both questions returned `answer_source=verified_fallback` with an empty `provider_tools` array in these checks. Mock tests exercised successful model tool calls, retries and rejection of invented answers. To verify recovery on an evaluation deployment, run the following with the test webhook secret configured. The script creates one order, exercises both questions, waits for actual rider expiry, then refreshes the rider and completes the trip. It fails if either response uses the deterministic fallback.
+
+```bash
+SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com node --env-file=.env scripts/verify-support.mjs support-check.json
+```
 
 ## Ops Dispatch Explainer
 

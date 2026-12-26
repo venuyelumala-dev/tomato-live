@@ -1,0 +1,47 @@
+
+> tomato-live@1.0.0 test
+> node --env-file=.env --test test/*.mjs
+
+✔ Day 1 HTTP contract (3847.022631ms)
+{
+  events: [
+    'snapshot',
+    'status',
+    'status',
+    'status',
+    'status',
+    'location',
+    'location'
+  ],
+  etaBefore: 295,
+  etaAfter: 60
+}
+✔ customer SSE and grounded support (1409.494209ms)
+✔ rider authentication, radius, fresh pings and deadline enforcement with a delayed worker (2605.061578ms)
+✔ 20 READY orders contend for two slots, parallel acceptance and delivery each win once (5287.586591ms)
+✔ ops explains waiting and assigned orders and rejects non-admins (2321.752606ms)
+[Nest] 4929  - 12/26/2026, 5:14:39 AM    WARN [SupportController] Primary support model failed due to HTTP 503
+[Nest] 4929  - 12/26/2026, 5:14:39 AM    WARN [SupportController] Primary support model failed due to HTTP 503
+[Nest] 4929  - 12/26/2026, 5:14:39 AM    WARN [SupportController] Backup support model failed due to invalid tool response
+[Nest] 4929  - 12/26/2026, 5:14:39 AM    WARN [SupportController] Backup support model failed due to invalid tool response
+[Nest] 4929  - 12/26/2026, 5:14:39 AM    WARN [SupportController] Backup support model failed due to invalid tool response
+[Nest] 4929  - 12/26/2026, 5:14:39 AM    WARN [SupportController] Backup support model failed due to invalid tool response
+[Nest] 4929  - 12/26/2026, 5:14:39 AM    WARN [SupportController] Backup support model failed due to HTTP 429
+✔ 503 uses a backup tool selection, re-reads authorized facts, then bypasses the unavailable primary (644.27675ms)
+✔ unsafe or mismatched tool calls and an unavailable backup stay on the verified fallback (28.604833ms)
+✔ no key means no external traffic and no model attribution (1.091342ms)
+✔ completed orders are classified using elapsed time (5.041107ms)
+✔ support budget is atomic and isolated by authenticated actor (639.277532ms)
+[Nest] 4954  - 12/26/2026, 5:14:47 AM    WARN [SupportController] Primary support model failed due to HTTP undefined
+✔ model calls verified tools and cannot add an invented status (16.418758ms)
+✔ temporary provider failure retries once (305.505144ms)
+✔ both provider turns share a bounded deadline and report only authorized tools (17.127709ms)
+✔ 30s expiry moves to next nearest, 60s silence excludes the closest rider (61592.703512ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 93868.047306

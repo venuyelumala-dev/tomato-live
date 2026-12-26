@@ -8,6 +8,7 @@ RUN npm ci
 COPY src src
 COPY tsconfig.json ./
 COPY scripts scripts
+COPY public public
 RUN npm run build
 USER node
 EXPOSE 3000

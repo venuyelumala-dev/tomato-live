@@ -49,7 +49,7 @@ const selection = (name, args = {}) =>
     ],
   });
 
-test("503 uses a live tool selection, re-reads authorized facts, then bypasses the unavailable primary", async (t) => {
+test("503 uses a backup tool selection, re-reads authorized facts, then bypasses the unavailable primary", async (t) => {
   const { ask, order, controller } = setup(t);
   let primary = 0,
     backup = 0;
@@ -67,6 +67,14 @@ test("503 uses a live tool selection, re-reads authorized facts, then bypasses t
     assert.ok(!init.body.includes(order.id));
     const body = JSON.parse(init.body);
     assert.equal(body.toolConfig.functionCallingConfig.mode, "ANY");
+    assert.deepEqual(
+      body.toolConfig.functionCallingConfig.allowedFunctionNames,
+      [
+        body.contents[0].parts[0].text === where
+          ? "get_order_status"
+          : "get_delay_reason",
+      ],
+    );
     order.status = "CANCELLED";
     return selection(
       body.contents[0].parts[0].text === where

@@ -1,0 +1,84 @@
+{
+  "base": "https://tomato-live-api-whcb.onrender.com",
+  "startedAt": "2026-12-26T13:36:04.388Z",
+  "checks": [
+    "health, Swagger UI and OpenAPI routes",
+    "auth, validation, error envelope, idempotency, ownership, illegal and unpaid transitions",
+    "forged, stale and replayed payments rejected, valid payment accepted",
+    "nearest offer, duplicate acceptance rejected, SSE movement and decreasing ETA through delivery",
+    "actor-specific support limit with Retry-After",
+    "support answers match final order and delay class"
+  ],
+  "events": [
+    [
+      "snapshot",
+      "PLACED",
+      null
+    ],
+    [
+      "status",
+      "ACCEPTED",
+      null
+    ],
+    [
+      "status",
+      "READY",
+      null
+    ],
+    [
+      "status",
+      "READY",
+      654
+    ],
+    [
+      "status",
+      "PICKED_UP",
+      474
+    ],
+    [
+      "location",
+      "PICKED_UP",
+      450
+    ],
+    [
+      "location",
+      "PICKED_UP",
+      60
+    ],
+    [
+      "status",
+      "DELIVERED",
+      0
+    ]
+  ],
+  "retryAfter": 59,
+  "support": [
+    {
+      "question": "where is my order?",
+      "order_status": "DELIVERED",
+      "eta_seconds": 0,
+      "delay_reason": "ON_TIME",
+      "answer": "Your order has been delivered.",
+      "answer_source": "gemini_tools",
+      "provider_model": "gemini-3.1-flash-lite",
+      "provider_tools": [
+        "get_order_status"
+      ],
+      "answer_mode": "tool_result"
+    },
+    {
+      "question": "why is it late?",
+      "order_status": "DELIVERED",
+      "eta_seconds": 0,
+      "delay_reason": "ON_TIME",
+      "answer": "Your order has been delivered.",
+      "answer_source": "gemini_tools",
+      "provider_model": "gemini-3.1-flash-lite",
+      "provider_tools": [
+        "get_delay_reason"
+      ],
+      "answer_mode": "tool_result"
+    }
+  ],
+  "finishedAt": "2026-12-26T13:36:11.273Z"
+}

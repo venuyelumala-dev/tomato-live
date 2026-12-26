@@ -1,0 +1,12 @@
+
+> tomato-live@1.0.0 test:burst
+> node --env-file=.env test/stress/burst.mjs
+
+{
+  riders: 100,
+  assigned: 300,
+  completed: 100,
+  firstOfferMs: 989,
+  elapsedMs: 21403,
+  maxActive: 2
+}

@@ -1,0 +1,35 @@
+
+> tomato-live@1.0.0 test
+> node --env-file=.env --test test/*.mjs
+
+✔ Day 1 HTTP contract (6202.600597ms)
+{
+  events: [
+    'snapshot',
+    'status',
+    'status',
+    'status',
+    'status',
+    'location',
+    'location'
+  ],
+  etaBefore: 295,
+  etaAfter: 60
+}
+✔ customer SSE and grounded support (3937.876236ms)
+✔ rider authentication, radius, fresh pings and deadline enforcement with a delayed worker (6661.825344ms)
+✔ 20 READY orders contend for two slots, parallel acceptance and delivery each win once (11869.159593ms)
+✔ ops explains waiting and assigned orders and rejects non-admins (4865.896948ms)
+✔ completed orders are classified using elapsed time (14.290737ms)
+✔ support budget is atomic and isolated by authenticated actor (2699.09977ms)
+✔ model calls verified tools and cannot add an invented status (58.546408ms)
+✔ temporary provider failure retries once (314.798015ms)
+✔ 30s expiry moves to next nearest, 60s silence excludes the closest rider (62997.585438ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 150876.414079

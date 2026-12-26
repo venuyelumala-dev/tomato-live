@@ -1,0 +1,2245 @@
+{
+  "runId": "76037298-5b69-4451-9484-8c9835a9bbe4",
+  "startedAt": "2026-12-26T04:49:35.289Z",
+  "options": {
+    "orders": 300,
+    "riders": 100,
+    "capacity": 2,
+    "restaurants": 20,
+    "durationMs": 120000,
+    "pollMs": 2000,
+    "waveSpan": 0.94,
+    "origin": {
+      "lat": 18.45,
+      "lng": 79.45
+    }
+  },
+  "withinWindow": {
+    "created": 300,
+    "ready": 300,
+    "accepted": 300,
+    "delivered": 274,
+    "lastAcceptanceMs": 115347,
+    "pings": 2400,
+    "minPingsPerRider": 24
+  },
+  "afterDrain": {
+    "drainMs": 12871,
+    "delivered": 300,
+    "verified": 300
+  },
+  "safety": {
+    "duplicateAccepts": 0,
+    "overCapacity": 0,
+    "peak": 2
+  },
+  "readyRequestToOfferSeenMs": {
+    "n": 300,
+    "p50": 1342,
+    "p95": 2255,
+    "p99": 2737,
+    "max": 3191
+  },
+  "readyRequestToAcceptanceMs": {
+    "n": 300,
+    "p50": 1425,
+    "p95": 2321,
+    "p99": 3006,
+    "max": 3506
+  },
+  "requests": {
+    "actors": {
+      "n": 20,
+      "p50": 36,
+      "p95": 75,
+      "p99": 194,
+      "max": 194,
+      "failures": 0
+    },
+    "location": {
+      "n": 2532,
+      "p50": 31,
+      "p95": 248,
+      "p99": 406,
+      "max": 793,
+      "failures": 0
+    },
+    "create": {
+      "n": 300,
+      "p50": 36,
+      "p95": 286,
+      "p99": 450,
+      "max": 1183,
+      "failures": 0
+    },
+    "poll": {
+      "n": 5992,
+      "p50": 30,
+      "p95": 276,
+      "p99": 478,
+      "max": 835,
+      "failures": 0
+    },
+    "payment": {
+      "n": 300,
+      "p50": 81,
+      "p95": 303,
+      "p99": 502,
+      "max": 673,
+      "failures": 0
+    },
+    "ACCEPTED": {
+      "n": 300,
+      "p50": 116,
+      "p95": 479,
+      "p99": 503,
+      "max": 819,
+      "failures": 0
+    },
+    "READY": {
+      "n": 300,
+      "p50": 115,
+      "p95": 497,
+      "p99": 595,
+      "max": 1006,
+      "failures": 0
+    },
+    "accept": {
+      "n": 300,
+      "p50": 36,
+      "p95": 209,
+      "p99": 497,
+      "max": 503,
+      "failures": 0
+    },
+    "PICKED_UP": {
+      "n": 300,
+      "p50": 35,
+      "p95": 294,
+      "p99": 417,
+      "max": 502,
+      "failures": 0
+    },
+    "DELIVERED": {
+      "n": 300,
+      "p50": 35,
+      "p95": 314,
+      "p99": 698,
+      "max": 899,
+      "failures": 0
+    },
+    "read": {
+      "n": 300,
+      "p50": 97,
+      "p95": 168,
+      "p99": 268,
+      "max": 290,
+      "failures": 0
+    }
+  },
+  "errorCount": 0,
+  "firstErrors": [],
+  "pass": true,
+  "timings": [
+    {
+      "order": 6,
+      "rider": 92,
+      "readyRequestMs": 906,
+      "offerSeenMs": 1993,
+      "acceptedMs": 2495
+    },
+    {
+      "order": 9,
+      "rider": 95,
+      "readyRequestMs": 887,
+      "offerSeenMs": 2186,
+      "acceptedMs": 2592
+    },
+    {
+      "order": 2,
+      "rider": 91,
+      "readyRequestMs": 1006,
+      "offerSeenMs": 2187,
+      "acceptedMs": 2593
+    },
+    {
+      "order": 0,
+      "rider": 91,
+      "readyRequestMs": 1015,
+      "offerSeenMs": 2187,
+      "acceptedMs": 2696
+    },
+    {
+      "order": 3,
+      "rider": 87,
+      "readyRequestMs": 1206,
+      "offerSeenMs": 3781,
+      "acceptedMs": 3818
+    },
+    {
+      "order": 1,
+      "rider": 90,
+      "readyRequestMs": 2091,
+      "offerSeenMs": 3838,
+      "acceptedMs": 3872
+    },
+    {
+      "order": 4,
+      "rider": 92,
+      "readyRequestMs": 688,
+      "offerSeenMs": 3878,
+      "acceptedMs": 3913
+    },
+    {
+      "order": 5,
+      "rider": 95,
+      "readyRequestMs": 993,
+      "offerSeenMs": 3992,
+      "acceptedMs": 4194
+    },
+    {
+      "order": 7,
+      "rider": 99,
+      "readyRequestMs": 1088,
+      "offerSeenMs": 4097,
+      "acceptedMs": 4594
+    },
+    {
+      "order": 8,
+      "rider": 99,
+      "readyRequestMs": 2091,
+      "offerSeenMs": 4097,
+      "acceptedMs": 5097
+    },
+    {
+      "order": 15,
+      "rider": 90,
+      "readyRequestMs": 4302,
+      "offerSeenMs": 5836,
+      "acceptedMs": 5870
+    },
+    {
+      "order": 13,
+      "rider": 93,
+      "readyRequestMs": 4301,
+      "offerSeenMs": 5898,
+      "acceptedMs": 5935
+    },
+    {
+      "order": 16,
+      "rider": 94,
+      "readyRequestMs": 4391,
+      "offerSeenMs": 5921,
+      "acceptedMs": 5956
+    },
+    {
+      "order": 10,
+      "rider": 93,
+      "readyRequestMs": 4301,
+      "offerSeenMs": 5898,
+      "acceptedMs": 5989
+    },
+    {
+      "order": 17,
+      "rider": 94,
+      "readyRequestMs": 4689,
+      "offerSeenMs": 5921,
+      "acceptedMs": 5993
+    },
+    {
+      "order": 12,
+      "rider": 96,
+      "readyRequestMs": 4486,
+      "offerSeenMs": 5965,
+      "acceptedMs": 6006
+    },
+    {
+      "order": 11,
+      "rider": 97,
+      "readyRequestMs": 4301,
+      "offerSeenMs": 5987,
+      "acceptedMs": 6021
+    },
+    {
+      "order": 19,
+      "rider": 98,
+      "readyRequestMs": 4391,
+      "offerSeenMs": 6001,
+      "acceptedMs": 6037
+    },
+    {
+      "order": 14,
+      "rider": 96,
+      "readyRequestMs": 4302,
+      "offerSeenMs": 5965,
+      "acceptedMs": 6042
+    },
+    {
+      "order": 18,
+      "rider": 97,
+      "readyRequestMs": 4593,
+      "offerSeenMs": 5987,
+      "acceptedMs": 6088
+    },
+    {
+      "order": 29,
+      "rider": 65,
+      "readyRequestMs": 8000,
+      "offerSeenMs": 9341,
+      "acceptedMs": 9373
+    },
+    {
+      "order": 26,
+      "rider": 65,
+      "readyRequestMs": 8089,
+      "offerSeenMs": 9341,
+      "acceptedMs": 9409
+    },
+    {
+      "order": 27,
+      "rider": 68,
+      "readyRequestMs": 8188,
+      "offerSeenMs": 9404,
+      "acceptedMs": 9438
+    },
+    {
+      "order": 21,
+      "rider": 70,
+      "readyRequestMs": 7999,
+      "offerSeenMs": 9437,
+      "acceptedMs": 9504
+    },
+    {
+      "order": 28,
+      "rider": 68,
+      "readyRequestMs": 8093,
+      "offerSeenMs": 9404,
+      "acceptedMs": 9507
+    },
+    {
+      "order": 22,
+      "rider": 71,
+      "readyRequestMs": 8287,
+      "offerSeenMs": 9458,
+      "acceptedMs": 9508
+    },
+    {
+      "order": 25,
+      "rider": 73,
+      "readyRequestMs": 8088,
+      "offerSeenMs": 9499,
+      "acceptedMs": 9533
+    },
+    {
+      "order": 23,
+      "rider": 70,
+      "readyRequestMs": 8287,
+      "offerSeenMs": 9437,
+      "acceptedMs": 9606
+    },
+    {
+      "order": 24,
+      "rider": 73,
+      "readyRequestMs": 8092,
+      "offerSeenMs": 9499,
+      "acceptedMs": 9611
+    },
+    {
+      "order": 20,
+      "rider": 98,
+      "readyRequestMs": 8088,
+      "offerSeenMs": 9999,
+      "acceptedMs": 10035
+    },
+    {
+      "order": 30,
+      "rider": 92,
+      "readyRequestMs": 11885,
+      "offerSeenMs": 13879,
+      "acceptedMs": 13913
+    },
+    {
+      "order": 39,
+      "rider": 0,
+      "readyRequestMs": 12192,
+      "offerSeenMs": 14039,
+      "acceptedMs": 14077
+    },
+    {
+      "order": 34,
+      "rider": 1,
+      "readyRequestMs": 12388,
+      "offerSeenMs": 14059,
+      "acceptedMs": 14096
+    },
+    {
+      "order": 32,
+      "rider": 0,
+      "readyRequestMs": 12191,
+      "offerSeenMs": 14039,
+      "acceptedMs": 14115
+    },
+    {
+      "order": 33,
+      "rider": 2,
+      "readyRequestMs": 12290,
+      "offerSeenMs": 14081,
+      "acceptedMs": 14121
+    },
+    {
+      "order": 38,
+      "rider": 3,
+      "readyRequestMs": 12287,
+      "offerSeenMs": 14098,
+      "acceptedMs": 14130
+    },
+    {
+      "order": 31,
+      "rider": 2,
+      "readyRequestMs": 12293,
+      "offerSeenMs": 14081,
+      "acceptedMs": 14204
+    },
+    {
+      "order": 35,
+      "rider": 4,
+      "readyRequestMs": 11897,
+      "offerSeenMs": 14122,
+      "acceptedMs": 14207
+    },
+    {
+      "order": 36,
+      "rider": 3,
+      "readyRequestMs": 11798,
+      "offerSeenMs": 14098,
+      "acceptedMs": 14208
+    },
+    {
+      "order": 37,
+      "rider": 4,
+      "readyRequestMs": 11897,
+      "offerSeenMs": 14122,
+      "acceptedMs": 14302
+    },
+    {
+      "order": 48,
+      "rider": 8,
+      "readyRequestMs": 15793,
+      "offerSeenMs": 16205,
+      "acceptedMs": 16239
+    },
+    {
+      "order": 42,
+      "rider": 9,
+      "readyRequestMs": 15700,
+      "offerSeenMs": 16223,
+      "acceptedMs": 16256
+    },
+    {
+      "order": 46,
+      "rider": 8,
+      "readyRequestMs": 15717,
+      "offerSeenMs": 16205,
+      "acceptedMs": 16305
+    },
+    {
+      "order": 44,
+      "rider": 9,
+      "readyRequestMs": 15801,
+      "offerSeenMs": 16223,
+      "acceptedMs": 16309
+    },
+    {
+      "order": 40,
+      "rider": 27,
+      "readyRequestMs": 15885,
+      "offerSeenMs": 16584,
+      "acceptedMs": 16622
+    },
+    {
+      "order": 43,
+      "rider": 27,
+      "readyRequestMs": 15799,
+      "offerSeenMs": 16584,
+      "acceptedMs": 16655
+    },
+    {
+      "order": 45,
+      "rider": 1,
+      "readyRequestMs": 15795,
+      "offerSeenMs": 18064,
+      "acceptedMs": 18097
+    },
+    {
+      "order": 49,
+      "rider": 5,
+      "readyRequestMs": 15886,
+      "offerSeenMs": 18141,
+      "acceptedMs": 18175
+    },
+    {
+      "order": 47,
+      "rider": 5,
+      "readyRequestMs": 15887,
+      "offerSeenMs": 18141,
+      "acceptedMs": 18210
+    },
+    {
+      "order": 41,
+      "rider": 7,
+      "readyRequestMs": 15896,
+      "offerSeenMs": 18203,
+      "acceptedMs": 18240
+    },
+    {
+      "order": 59,
+      "rider": 6,
+      "readyRequestMs": 19596,
+      "offerSeenMs": 20158,
+      "acceptedMs": 20192
+    },
+    {
+      "order": 57,
+      "rider": 7,
+      "readyRequestMs": 19591,
+      "offerSeenMs": 20180,
+      "acceptedMs": 20217
+    },
+    {
+      "order": 51,
+      "rider": 6,
+      "readyRequestMs": 19594,
+      "offerSeenMs": 20158,
+      "acceptedMs": 20227
+    },
+    {
+      "order": 54,
+      "rider": 12,
+      "readyRequestMs": 19598,
+      "offerSeenMs": 20279,
+      "acceptedMs": 20313
+    },
+    {
+      "order": 50,
+      "rider": 12,
+      "readyRequestMs": 19599,
+      "offerSeenMs": 20279,
+      "acceptedMs": 20347
+    },
+    {
+      "order": 55,
+      "rider": 14,
+      "readyRequestMs": 19688,
+      "offerSeenMs": 20322,
+      "acceptedMs": 20357
+    },
+    {
+      "order": 53,
+      "rider": 14,
+      "readyRequestMs": 19692,
+      "offerSeenMs": 20322,
+      "acceptedMs": 20395
+    },
+    {
+      "order": 56,
+      "rider": 30,
+      "readyRequestMs": 19686,
+      "offerSeenMs": 20642,
+      "acceptedMs": 20709
+    },
+    {
+      "order": 58,
+      "rider": 32,
+      "readyRequestMs": 19599,
+      "offerSeenMs": 20704,
+      "acceptedMs": 20809
+    },
+    {
+      "order": 52,
+      "rider": 32,
+      "readyRequestMs": 19686,
+      "offerSeenMs": 20704,
+      "acceptedMs": 20912
+    },
+    {
+      "order": 68,
+      "rider": 10,
+      "readyRequestMs": 24012,
+      "offerSeenMs": 24242,
+      "acceptedMs": 24298
+    },
+    {
+      "order": 66,
+      "rider": 13,
+      "readyRequestMs": 24001,
+      "offerSeenMs": 24303,
+      "acceptedMs": 24339
+    },
+    {
+      "order": 67,
+      "rider": 13,
+      "readyRequestMs": 24009,
+      "offerSeenMs": 24303,
+      "acceptedMs": 24396
+    },
+    {
+      "order": 60,
+      "rider": 30,
+      "readyRequestMs": 24014,
+      "offerSeenMs": 24640,
+      "acceptedMs": 24678
+    },
+    {
+      "order": 65,
+      "rider": 37,
+      "readyRequestMs": 24086,
+      "offerSeenMs": 24781,
+      "acceptedMs": 24817
+    },
+    {
+      "order": 61,
+      "rider": 11,
+      "readyRequestMs": 24094,
+      "offerSeenMs": 26265,
+      "acceptedMs": 26306
+    },
+    {
+      "order": 62,
+      "rider": 10,
+      "readyRequestMs": 24013,
+      "offerSeenMs": 26249,
+      "acceptedMs": 26334
+    },
+    {
+      "order": 64,
+      "rider": 11,
+      "readyRequestMs": 24088,
+      "offerSeenMs": 26265,
+      "acceptedMs": 26351
+    },
+    {
+      "order": 63,
+      "rider": 17,
+      "readyRequestMs": 24087,
+      "offerSeenMs": 26391,
+      "acceptedMs": 26430
+    },
+    {
+      "order": 69,
+      "rider": 17,
+      "readyRequestMs": 24087,
+      "offerSeenMs": 26391,
+      "acceptedMs": 26470
+    },
+    {
+      "order": 71,
+      "rider": 5,
+      "readyRequestMs": 27497,
+      "offerSeenMs": 28144,
+      "acceptedMs": 28182
+    },
+    {
+      "order": 72,
+      "rider": 14,
+      "readyRequestMs": 27586,
+      "offerSeenMs": 28324,
+      "acceptedMs": 28359
+    },
+    {
+      "order": 79,
+      "rider": 15,
+      "readyRequestMs": 27588,
+      "offerSeenMs": 28340,
+      "acceptedMs": 28375
+    },
+    {
+      "order": 78,
+      "rider": 18,
+      "readyRequestMs": 27397,
+      "offerSeenMs": 28400,
+      "acceptedMs": 28439
+    },
+    {
+      "order": 76,
+      "rider": 19,
+      "readyRequestMs": 27498,
+      "offerSeenMs": 28424,
+      "acceptedMs": 28459
+    },
+    {
+      "order": 77,
+      "rider": 18,
+      "readyRequestMs": 27421,
+      "offerSeenMs": 28400,
+      "acceptedMs": 28474
+    },
+    {
+      "order": 75,
+      "rider": 19,
+      "readyRequestMs": 27497,
+      "offerSeenMs": 28424,
+      "acceptedMs": 28495
+    },
+    {
+      "order": 74,
+      "rider": 30,
+      "readyRequestMs": 27497,
+      "offerSeenMs": 28690,
+      "acceptedMs": 29190
+    },
+    {
+      "order": 73,
+      "rider": 32,
+      "readyRequestMs": 27496,
+      "offerSeenMs": 28785,
+      "acceptedMs": 29197
+    },
+    {
+      "order": 70,
+      "rider": 37,
+      "readyRequestMs": 27396,
+      "offerSeenMs": 29091,
+      "acceptedMs": 29288
+    },
+    {
+      "order": 81,
+      "rider": 15,
+      "readyRequestMs": 31404,
+      "offerSeenMs": 32408,
+      "acceptedMs": 32515
+    },
+    {
+      "order": 88,
+      "rider": 16,
+      "readyRequestMs": 31407,
+      "offerSeenMs": 32409,
+      "acceptedMs": 32612
+    },
+    {
+      "order": 80,
+      "rider": 22,
+      "readyRequestMs": 31490,
+      "offerSeenMs": 32508,
+      "acceptedMs": 32613
+    },
+    {
+      "order": 83,
+      "rider": 24,
+      "readyRequestMs": 31590,
+      "offerSeenMs": 32606,
+      "acceptedMs": 32716
+    },
+    {
+      "order": 82,
+      "rider": 16,
+      "readyRequestMs": 31317,
+      "offerSeenMs": 32409,
+      "acceptedMs": 32809
+    },
+    {
+      "order": 89,
+      "rider": 22,
+      "readyRequestMs": 31491,
+      "offerSeenMs": 32508,
+      "acceptedMs": 32809
+    },
+    {
+      "order": 86,
+      "rider": 24,
+      "readyRequestMs": 31407,
+      "offerSeenMs": 32606,
+      "acceptedMs": 32814
+    },
+    {
+      "order": 87,
+      "rider": 42,
+      "readyRequestMs": 31502,
+      "offerSeenMs": 32879,
+      "acceptedMs": 32916
+    },
+    {
+      "order": 85,
+      "rider": 42,
+      "readyRequestMs": 31797,
+      "offerSeenMs": 32879,
+      "acceptedMs": 32952
+    },
+    {
+      "order": 84,
+      "rider": 10,
+      "readyRequestMs": 31500,
+      "offerSeenMs": 34238,
+      "acceptedMs": 34270
+    },
+    {
+      "order": 90,
+      "rider": 15,
+      "readyRequestMs": 35689,
+      "offerSeenMs": 36342,
+      "acceptedMs": 36392
+    },
+    {
+      "order": 91,
+      "rider": 19,
+      "readyRequestMs": 35497,
+      "offerSeenMs": 36418,
+      "acceptedMs": 36453
+    },
+    {
+      "order": 99,
+      "rider": 20,
+      "readyRequestMs": 35592,
+      "offerSeenMs": 36442,
+      "acceptedMs": 36475
+    },
+    {
+      "order": 95,
+      "rider": 21,
+      "readyRequestMs": 35591,
+      "offerSeenMs": 36462,
+      "acceptedMs": 36493
+    },
+    {
+      "order": 93,
+      "rider": 20,
+      "readyRequestMs": 35594,
+      "offerSeenMs": 36442,
+      "acceptedMs": 36511
+    },
+    {
+      "order": 96,
+      "rider": 21,
+      "readyRequestMs": 35500,
+      "offerSeenMs": 36462,
+      "acceptedMs": 36529
+    },
+    {
+      "order": 98,
+      "rider": 23,
+      "readyRequestMs": 35497,
+      "offerSeenMs": 36498,
+      "acceptedMs": 36537
+    },
+    {
+      "order": 94,
+      "rider": 23,
+      "readyRequestMs": 35595,
+      "offerSeenMs": 36498,
+      "acceptedMs": 36573
+    },
+    {
+      "order": 92,
+      "rider": 45,
+      "readyRequestMs": 35590,
+      "offerSeenMs": 36937,
+      "acceptedMs": 36980
+    },
+    {
+      "order": 97,
+      "rider": 45,
+      "readyRequestMs": 35693,
+      "offerSeenMs": 36937,
+      "acceptedMs": 37012
+    },
+    {
+      "order": 101,
+      "rider": 18,
+      "readyRequestMs": 39194,
+      "offerSeenMs": 40690,
+      "acceptedMs": 40908
+    },
+    {
+      "order": 107,
+      "rider": 26,
+      "readyRequestMs": 39186,
+      "offerSeenMs": 40696,
+      "acceptedMs": 41005
+    },
+    {
+      "order": 108,
+      "rider": 28,
+      "readyRequestMs": 39094,
+      "offerSeenMs": 40787,
+      "acceptedMs": 41008
+    },
+    {
+      "order": 102,
+      "rider": 47,
+      "readyRequestMs": 39097,
+      "offerSeenMs": 40989,
+      "acceptedMs": 41097
+    },
+    {
+      "order": 100,
+      "rider": 48,
+      "readyRequestMs": 39291,
+      "offerSeenMs": 41001,
+      "acceptedMs": 41099
+    },
+    {
+      "order": 106,
+      "rider": 26,
+      "readyRequestMs": 39187,
+      "offerSeenMs": 40696,
+      "acceptedMs": 41101
+    },
+    {
+      "order": 103,
+      "rider": 49,
+      "readyRequestMs": 39287,
+      "offerSeenMs": 41018,
+      "acceptedMs": 41187
+    },
+    {
+      "order": 109,
+      "rider": 28,
+      "readyRequestMs": 39093,
+      "offerSeenMs": 40787,
+      "acceptedMs": 41191
+    },
+    {
+      "order": 104,
+      "rider": 47,
+      "readyRequestMs": 39188,
+      "offerSeenMs": 40989,
+      "acceptedMs": 41295
+    },
+    {
+      "order": 105,
+      "rider": 48,
+      "readyRequestMs": 39290,
+      "offerSeenMs": 41001,
+      "acceptedMs": 41298
+    },
+    {
+      "order": 115,
+      "rider": 4,
+      "readyRequestMs": 43201,
+      "offerSeenMs": 44118,
+      "acceptedMs": 44155
+    },
+    {
+      "order": 119,
+      "rider": 4,
+      "readyRequestMs": 43205,
+      "offerSeenMs": 44118,
+      "acceptedMs": 44192
+    },
+    {
+      "order": 117,
+      "rider": 25,
+      "readyRequestMs": 43088,
+      "offerSeenMs": 44541,
+      "acceptedMs": 44576
+    },
+    {
+      "order": 114,
+      "rider": 25,
+      "readyRequestMs": 43089,
+      "offerSeenMs": 44541,
+      "acceptedMs": 44610
+    },
+    {
+      "order": 118,
+      "rider": 27,
+      "readyRequestMs": 43089,
+      "offerSeenMs": 44580,
+      "acceptedMs": 44612
+    },
+    {
+      "order": 116,
+      "rider": 27,
+      "readyRequestMs": 43098,
+      "offerSeenMs": 44580,
+      "acceptedMs": 44645
+    },
+    {
+      "order": 111,
+      "rider": 29,
+      "readyRequestMs": 43087,
+      "offerSeenMs": 44618,
+      "acceptedMs": 44650
+    },
+    {
+      "order": 110,
+      "rider": 29,
+      "readyRequestMs": 42996,
+      "offerSeenMs": 44618,
+      "acceptedMs": 44685
+    },
+    {
+      "order": 112,
+      "rider": 50,
+      "readyRequestMs": 43189,
+      "offerSeenMs": 45039,
+      "acceptedMs": 45076
+    },
+    {
+      "order": 113,
+      "rider": 50,
+      "readyRequestMs": 43204,
+      "offerSeenMs": 45039,
+      "acceptedMs": 45109
+    },
+    {
+      "order": 127,
+      "rider": 9,
+      "readyRequestMs": 47589,
+      "offerSeenMs": 48215,
+      "acceptedMs": 48247
+    },
+    {
+      "order": 120,
+      "rider": 26,
+      "readyRequestMs": 47202,
+      "offerSeenMs": 48559,
+      "acceptedMs": 48592
+    },
+    {
+      "order": 121,
+      "rider": 31,
+      "readyRequestMs": 47308,
+      "offerSeenMs": 48661,
+      "acceptedMs": 48695
+    },
+    {
+      "order": 128,
+      "rider": 31,
+      "readyRequestMs": 47395,
+      "offerSeenMs": 48661,
+      "acceptedMs": 48730
+    },
+    {
+      "order": 125,
+      "rider": 33,
+      "readyRequestMs": 47216,
+      "offerSeenMs": 48701,
+      "acceptedMs": 48734
+    },
+    {
+      "order": 124,
+      "rider": 34,
+      "readyRequestMs": 47405,
+      "offerSeenMs": 48719,
+      "acceptedMs": 48748
+    },
+    {
+      "order": 129,
+      "rider": 33,
+      "readyRequestMs": 47305,
+      "offerSeenMs": 48701,
+      "acceptedMs": 48769
+    },
+    {
+      "order": 122,
+      "rider": 34,
+      "readyRequestMs": 47401,
+      "offerSeenMs": 48719,
+      "acceptedMs": 48787
+    },
+    {
+      "order": 126,
+      "rider": 37,
+      "readyRequestMs": 47398,
+      "offerSeenMs": 48777,
+      "acceptedMs": 48809
+    },
+    {
+      "order": 123,
+      "rider": 37,
+      "readyRequestMs": 47491,
+      "offerSeenMs": 48777,
+      "acceptedMs": 48854
+    },
+    {
+      "order": 134,
+      "rider": 55,
+      "readyRequestMs": 51108,
+      "offerSeenMs": 51323,
+      "acceptedMs": 51412
+    },
+    {
+      "order": 130,
+      "rider": 55,
+      "readyRequestMs": 51106,
+      "offerSeenMs": 51323,
+      "acceptedMs": 51442
+    },
+    {
+      "order": 135,
+      "rider": 9,
+      "readyRequestMs": 50987,
+      "offerSeenMs": 52287,
+      "acceptedMs": 52386
+    },
+    {
+      "order": 133,
+      "rider": 6,
+      "readyRequestMs": 50986,
+      "offerSeenMs": 52287,
+      "acceptedMs": 52389
+    },
+    {
+      "order": 132,
+      "rider": 6,
+      "readyRequestMs": 50894,
+      "offerSeenMs": 52287,
+      "acceptedMs": 52423
+    },
+    {
+      "order": 131,
+      "rider": 35,
+      "readyRequestMs": 51109,
+      "offerSeenMs": 52737,
+      "acceptedMs": 52771
+    },
+    {
+      "order": 137,
+      "rider": 36,
+      "readyRequestMs": 50894,
+      "offerSeenMs": 52761,
+      "acceptedMs": 52796
+    },
+    {
+      "order": 139,
+      "rider": 38,
+      "readyRequestMs": 51106,
+      "offerSeenMs": 52798,
+      "acceptedMs": 52829
+    },
+    {
+      "order": 138,
+      "rider": 36,
+      "readyRequestMs": 50986,
+      "offerSeenMs": 52761,
+      "acceptedMs": 52833
+    },
+    {
+      "order": 136,
+      "rider": 38,
+      "readyRequestMs": 50907,
+      "offerSeenMs": 52798,
+      "acceptedMs": 52865
+    },
+    {
+      "order": 147,
+      "rider": 35,
+      "readyRequestMs": 54586,
+      "offerSeenMs": 54741,
+      "acceptedMs": 54792
+    },
+    {
+      "order": 145,
+      "rider": 39,
+      "readyRequestMs": 54593,
+      "offerSeenMs": 54816,
+      "acceptedMs": 54847
+    },
+    {
+      "order": 142,
+      "rider": 40,
+      "readyRequestMs": 54594,
+      "offerSeenMs": 54836,
+      "acceptedMs": 54866
+    },
+    {
+      "order": 144,
+      "rider": 39,
+      "readyRequestMs": 54591,
+      "offerSeenMs": 54816,
+      "acceptedMs": 54890
+    },
+    {
+      "order": 149,
+      "rider": 40,
+      "readyRequestMs": 54595,
+      "offerSeenMs": 54836,
+      "acceptedMs": 54897
+    },
+    {
+      "order": 146,
+      "rider": 60,
+      "readyRequestMs": 54595,
+      "offerSeenMs": 55238,
+      "acceptedMs": 55274
+    },
+    {
+      "order": 148,
+      "rider": 60,
+      "readyRequestMs": 54594,
+      "offerSeenMs": 55238,
+      "acceptedMs": 55312
+    },
+    {
+      "order": 140,
+      "rider": 14,
+      "readyRequestMs": 54595,
+      "offerSeenMs": 56316,
+      "acceptedMs": 56350
+    },
+    {
+      "order": 143,
+      "rider": 14,
+      "readyRequestMs": 54596,
+      "offerSeenMs": 56316,
+      "acceptedMs": 56383
+    },
+    {
+      "order": 141,
+      "rider": 30,
+      "readyRequestMs": 54787,
+      "offerSeenMs": 56640,
+      "acceptedMs": 56675
+    },
+    {
+      "order": 150,
+      "rider": 30,
+      "readyRequestMs": 59093,
+      "offerSeenMs": 60646,
+      "acceptedMs": 60713
+    },
+    {
+      "order": 154,
+      "rider": 42,
+      "readyRequestMs": 58895,
+      "offerSeenMs": 60881,
+      "acceptedMs": 60919
+    },
+    {
+      "order": 158,
+      "rider": 41,
+      "readyRequestMs": 58996,
+      "offerSeenMs": 60908,
+      "acceptedMs": 60955
+    },
+    {
+      "order": 152,
+      "rider": 44,
+      "readyRequestMs": 59092,
+      "offerSeenMs": 60924,
+      "acceptedMs": 61008
+    },
+    {
+      "order": 159,
+      "rider": 42,
+      "readyRequestMs": 58897,
+      "offerSeenMs": 60881,
+      "acceptedMs": 61009
+    },
+    {
+      "order": 153,
+      "rider": 41,
+      "readyRequestMs": 58999,
+      "offerSeenMs": 60908,
+      "acceptedMs": 61015
+    },
+    {
+      "order": 151,
+      "rider": 43,
+      "readyRequestMs": 59001,
+      "offerSeenMs": 60907,
+      "acceptedMs": 61015
+    },
+    {
+      "order": 157,
+      "rider": 44,
+      "readyRequestMs": 59097,
+      "offerSeenMs": 60924,
+      "acceptedMs": 61045
+    },
+    {
+      "order": 155,
+      "rider": 43,
+      "readyRequestMs": 59090,
+      "offerSeenMs": 60907,
+      "acceptedMs": 61095
+    },
+    {
+      "order": 156,
+      "rider": 65,
+      "readyRequestMs": 59088,
+      "offerSeenMs": 61342,
+      "acceptedMs": 61380
+    },
+    {
+      "order": 162,
+      "rider": 39,
+      "readyRequestMs": 62487,
+      "offerSeenMs": 62823,
+      "acceptedMs": 62855
+    },
+    {
+      "order": 167,
+      "rider": 45,
+      "readyRequestMs": 62407,
+      "offerSeenMs": 62941,
+      "acceptedMs": 62981
+    },
+    {
+      "order": 166,
+      "rider": 46,
+      "readyRequestMs": 62402,
+      "offerSeenMs": 62959,
+      "acceptedMs": 62994
+    },
+    {
+      "order": 163,
+      "rider": 47,
+      "readyRequestMs": 62385,
+      "offerSeenMs": 62977,
+      "acceptedMs": 63013
+    },
+    {
+      "order": 168,
+      "rider": 45,
+      "readyRequestMs": 62489,
+      "offerSeenMs": 62941,
+      "acceptedMs": 63016
+    },
+    {
+      "order": 169,
+      "rider": 46,
+      "readyRequestMs": 62400,
+      "offerSeenMs": 62959,
+      "acceptedMs": 63030
+    },
+    {
+      "order": 165,
+      "rider": 47,
+      "readyRequestMs": 62400,
+      "offerSeenMs": 62977,
+      "acceptedMs": 63048
+    },
+    {
+      "order": 160,
+      "rider": 65,
+      "readyRequestMs": 62396,
+      "offerSeenMs": 63338,
+      "acceptedMs": 63372
+    },
+    {
+      "order": 161,
+      "rider": 19,
+      "readyRequestMs": 62402,
+      "offerSeenMs": 64589,
+      "acceptedMs": 64630
+    },
+    {
+      "order": 164,
+      "rider": 19,
+      "readyRequestMs": 62488,
+      "offerSeenMs": 64589,
+      "acceptedMs": 64691
+    },
+    {
+      "order": 177,
+      "rider": 24,
+      "readyRequestMs": 66298,
+      "offerSeenMs": 66528,
+      "acceptedMs": 66596
+    },
+    {
+      "order": 176,
+      "rider": 24,
+      "readyRequestMs": 66297,
+      "offerSeenMs": 66528,
+      "acceptedMs": 66689
+    },
+    {
+      "order": 175,
+      "rider": 48,
+      "readyRequestMs": 66218,
+      "offerSeenMs": 66997,
+      "acceptedMs": 67031
+    },
+    {
+      "order": 174,
+      "rider": 49,
+      "readyRequestMs": 66295,
+      "offerSeenMs": 67022,
+      "acceptedMs": 67055
+    },
+    {
+      "order": 173,
+      "rider": 48,
+      "readyRequestMs": 66206,
+      "offerSeenMs": 66997,
+      "acceptedMs": 67063
+    },
+    {
+      "order": 172,
+      "rider": 49,
+      "readyRequestMs": 66295,
+      "offerSeenMs": 67022,
+      "acceptedMs": 67089
+    },
+    {
+      "order": 179,
+      "rider": 70,
+      "readyRequestMs": 66288,
+      "offerSeenMs": 67441,
+      "acceptedMs": 67474
+    },
+    {
+      "order": 170,
+      "rider": 70,
+      "readyRequestMs": 66295,
+      "offerSeenMs": 67441,
+      "acceptedMs": 67507
+    },
+    {
+      "order": 171,
+      "rider": 73,
+      "readyRequestMs": 66298,
+      "offerSeenMs": 67496,
+      "acceptedMs": 67527
+    },
+    {
+      "order": 178,
+      "rider": 73,
+      "readyRequestMs": 66286,
+      "offerSeenMs": 67496,
+      "acceptedMs": 67562
+    },
+    {
+      "order": 180,
+      "rider": 43,
+      "readyRequestMs": 70193,
+      "offerSeenMs": 70900,
+      "acceptedMs": 71010
+    },
+    {
+      "order": 186,
+      "rider": 50,
+      "readyRequestMs": 70195,
+      "offerSeenMs": 71043,
+      "acceptedMs": 71091
+    },
+    {
+      "order": 182,
+      "rider": 51,
+      "readyRequestMs": 70119,
+      "offerSeenMs": 71059,
+      "acceptedMs": 71093
+    },
+    {
+      "order": 183,
+      "rider": 52,
+      "readyRequestMs": 70117,
+      "offerSeenMs": 71088,
+      "acceptedMs": 71123
+    },
+    {
+      "order": 181,
+      "rider": 51,
+      "readyRequestMs": 70191,
+      "offerSeenMs": 71059,
+      "acceptedMs": 71124
+    },
+    {
+      "order": 184,
+      "rider": 50,
+      "readyRequestMs": 70195,
+      "offerSeenMs": 71043,
+      "acceptedMs": 71128
+    },
+    {
+      "order": 185,
+      "rider": 53,
+      "readyRequestMs": 70286,
+      "offerSeenMs": 71100,
+      "acceptedMs": 71191
+    },
+    {
+      "order": 187,
+      "rider": 54,
+      "readyRequestMs": 70197,
+      "offerSeenMs": 71119,
+      "acceptedMs": 71193
+    },
+    {
+      "order": 188,
+      "rider": 52,
+      "readyRequestMs": 70193,
+      "offerSeenMs": 71088,
+      "acceptedMs": 71195
+    },
+    {
+      "order": 189,
+      "rider": 54,
+      "readyRequestMs": 70196,
+      "offerSeenMs": 71119,
+      "acceptedMs": 71225
+    },
+    {
+      "order": 195,
+      "rider": 29,
+      "readyRequestMs": 74192,
+      "offerSeenMs": 74620,
+      "acceptedMs": 74655
+    },
+    {
+      "order": 194,
+      "rider": 53,
+      "readyRequestMs": 74093,
+      "offerSeenMs": 75099,
+      "acceptedMs": 75136
+    },
+    {
+      "order": 191,
+      "rider": 55,
+      "readyRequestMs": 74187,
+      "offerSeenMs": 75137,
+      "acceptedMs": 75174
+    },
+    {
+      "order": 197,
+      "rider": 56,
+      "readyRequestMs": 74094,
+      "offerSeenMs": 75163,
+      "acceptedMs": 75199
+    },
+    {
+      "order": 190,
+      "rider": 55,
+      "readyRequestMs": 74093,
+      "offerSeenMs": 75137,
+      "acceptedMs": 75207
+    },
+    {
+      "order": 199,
+      "rider": 56,
+      "readyRequestMs": 74190,
+      "offerSeenMs": 75163,
+      "acceptedMs": 75235
+    },
+    {
+      "order": 196,
+      "rider": 59,
+      "readyRequestMs": 74189,
+      "offerSeenMs": 75219,
+      "acceptedMs": 75254
+    },
+    {
+      "order": 198,
+      "rider": 59,
+      "readyRequestMs": 74190,
+      "offerSeenMs": 75219,
+      "acceptedMs": 75295
+    },
+    {
+      "order": 193,
+      "rider": 75,
+      "readyRequestMs": 74188,
+      "offerSeenMs": 75538,
+      "acceptedMs": 75583
+    },
+    {
+      "order": 192,
+      "rider": 75,
+      "readyRequestMs": 74187,
+      "offerSeenMs": 75538,
+      "acceptedMs": 75615
+    },
+    {
+      "order": 202,
+      "rider": 51,
+      "readyRequestMs": 78289,
+      "offerSeenMs": 79059,
+      "acceptedMs": 79096
+    },
+    {
+      "order": 206,
+      "rider": 57,
+      "readyRequestMs": 78189,
+      "offerSeenMs": 79178,
+      "acceptedMs": 79213
+    },
+    {
+      "order": 203,
+      "rider": 58,
+      "readyRequestMs": 78195,
+      "offerSeenMs": 79200,
+      "acceptedMs": 79233
+    },
+    {
+      "order": 201,
+      "rider": 57,
+      "readyRequestMs": 78185,
+      "offerSeenMs": 79178,
+      "acceptedMs": 79245
+    },
+    {
+      "order": 205,
+      "rider": 58,
+      "readyRequestMs": 78196,
+      "offerSeenMs": 79200,
+      "acceptedMs": 79268
+    },
+    {
+      "order": 204,
+      "rider": 60,
+      "readyRequestMs": 78197,
+      "offerSeenMs": 79240,
+      "acceptedMs": 79281
+    },
+    {
+      "order": 208,
+      "rider": 60,
+      "readyRequestMs": 78287,
+      "offerSeenMs": 79240,
+      "acceptedMs": 79314
+    },
+    {
+      "order": 200,
+      "rider": 80,
+      "readyRequestMs": 78189,
+      "offerSeenMs": 79641,
+      "acceptedMs": 79674
+    },
+    {
+      "order": 207,
+      "rider": 83,
+      "readyRequestMs": 78286,
+      "offerSeenMs": 79697,
+      "acceptedMs": 79729
+    },
+    {
+      "order": 209,
+      "rider": 83,
+      "readyRequestMs": 78289,
+      "offerSeenMs": 79697,
+      "acceptedMs": 79761
+    },
+    {
+      "order": 211,
+      "rider": 61,
+      "readyRequestMs": 81795,
+      "offerSeenMs": 83259,
+      "acceptedMs": 83318
+    },
+    {
+      "order": 213,
+      "rider": 62,
+      "readyRequestMs": 81897,
+      "offerSeenMs": 83281,
+      "acceptedMs": 83322
+    },
+    {
+      "order": 215,
+      "rider": 63,
+      "readyRequestMs": 81896,
+      "offerSeenMs": 83303,
+      "acceptedMs": 83405
+    },
+    {
+      "order": 216,
+      "rider": 62,
+      "readyRequestMs": 81892,
+      "offerSeenMs": 83281,
+      "acceptedMs": 83420
+    },
+    {
+      "order": 218,
+      "rider": 63,
+      "readyRequestMs": 81888,
+      "offerSeenMs": 83303,
+      "acceptedMs": 83434
+    },
+    {
+      "order": 214,
+      "rider": 61,
+      "readyRequestMs": 81892,
+      "offerSeenMs": 83259,
+      "acceptedMs": 83514
+    },
+    {
+      "order": 217,
+      "rider": 64,
+      "readyRequestMs": 81899,
+      "offerSeenMs": 83319,
+      "acceptedMs": 83518
+    },
+    {
+      "order": 219,
+      "rider": 64,
+      "readyRequestMs": 81898,
+      "offerSeenMs": 83319,
+      "acceptedMs": 83558
+    },
+    {
+      "order": 210,
+      "rider": 80,
+      "readyRequestMs": 81899,
+      "offerSeenMs": 83640,
+      "acceptedMs": 83672
+    },
+    {
+      "order": 212,
+      "rider": 88,
+      "readyRequestMs": 81988,
+      "offerSeenMs": 83801,
+      "acceptedMs": 83837
+    },
+    {
+      "order": 224,
+      "rider": 37,
+      "readyRequestMs": 85795,
+      "offerSeenMs": 86778,
+      "acceptedMs": 86811
+    },
+    {
+      "order": 225,
+      "rider": 37,
+      "readyRequestMs": 85794,
+      "offerSeenMs": 86778,
+      "acceptedMs": 86844
+    },
+    {
+      "order": 226,
+      "rider": 65,
+      "readyRequestMs": 85788,
+      "offerSeenMs": 87339,
+      "acceptedMs": 87372
+    },
+    {
+      "order": 229,
+      "rider": 66,
+      "readyRequestMs": 85801,
+      "offerSeenMs": 87360,
+      "acceptedMs": 87392
+    },
+    {
+      "order": 223,
+      "rider": 65,
+      "readyRequestMs": 85792,
+      "offerSeenMs": 87339,
+      "acceptedMs": 87404
+    },
+    {
+      "order": 228,
+      "rider": 69,
+      "readyRequestMs": 85795,
+      "offerSeenMs": 87418,
+      "acceptedMs": 87452
+    },
+    {
+      "order": 227,
+      "rider": 69,
+      "readyRequestMs": 85888,
+      "offerSeenMs": 87418,
+      "acceptedMs": 87485
+    },
+    {
+      "order": 221,
+      "rider": 85,
+      "readyRequestMs": 85719,
+      "offerSeenMs": 87741,
+      "acceptedMs": 87776
+    },
+    {
+      "order": 222,
+      "rider": 85,
+      "readyRequestMs": 85794,
+      "offerSeenMs": 87741,
+      "acceptedMs": 87811
+    },
+    {
+      "order": 220,
+      "rider": 88,
+      "readyRequestMs": 85714,
+      "offerSeenMs": 87808,
+      "acceptedMs": 87842
+    },
+    {
+      "order": 237,
+      "rider": 42,
+      "readyRequestMs": 89815,
+      "offerSeenMs": 90906,
+      "acceptedMs": 90938
+    },
+    {
+      "order": 236,
+      "rider": 66,
+      "readyRequestMs": 89596,
+      "offerSeenMs": 91361,
+      "acceptedMs": 91396
+    },
+    {
+      "order": 232,
+      "rider": 67,
+      "readyRequestMs": 89594,
+      "offerSeenMs": 91379,
+      "acceptedMs": 91415
+    },
+    {
+      "order": 235,
+      "rider": 68,
+      "readyRequestMs": 89693,
+      "offerSeenMs": 91400,
+      "acceptedMs": 91436
+    },
+    {
+      "order": 231,
+      "rider": 67,
+      "readyRequestMs": 89696,
+      "offerSeenMs": 91379,
+      "acceptedMs": 91458
+    },
+    {
+      "order": 239,
+      "rider": 70,
+      "readyRequestMs": 89697,
+      "offerSeenMs": 91439,
+      "acceptedMs": 91499
+    },
+    {
+      "order": 233,
+      "rider": 68,
+      "readyRequestMs": 89697,
+      "offerSeenMs": 91400,
+      "acceptedMs": 91499
+    },
+    {
+      "order": 238,
+      "rider": 70,
+      "readyRequestMs": 89794,
+      "offerSeenMs": 91439,
+      "acceptedMs": 91591
+    },
+    {
+      "order": 230,
+      "rider": 93,
+      "readyRequestMs": 89698,
+      "offerSeenMs": 91904,
+      "acceptedMs": 92205
+    },
+    {
+      "order": 234,
+      "rider": 93,
+      "readyRequestMs": 89595,
+      "offerSeenMs": 91904,
+      "acceptedMs": 92413
+    },
+    {
+      "order": 240,
+      "rider": 42,
+      "readyRequestMs": 93441,
+      "offerSeenMs": 94878,
+      "acceptedMs": 94913
+    },
+    {
+      "order": 244,
+      "rider": 47,
+      "readyRequestMs": 93495,
+      "offerSeenMs": 94980,
+      "acceptedMs": 95014
+    },
+    {
+      "order": 249,
+      "rider": 71,
+      "readyRequestMs": 93495,
+      "offerSeenMs": 95458,
+      "acceptedMs": 95492
+    },
+    {
+      "order": 243,
+      "rider": 72,
+      "readyRequestMs": 93494,
+      "offerSeenMs": 95480,
+      "acceptedMs": 95511
+    },
+    {
+      "order": 248,
+      "rider": 71,
+      "readyRequestMs": 93494,
+      "offerSeenMs": 95458,
+      "acceptedMs": 95526
+    },
+    {
+      "order": 242,
+      "rider": 73,
+      "readyRequestMs": 93489,
+      "offerSeenMs": 95501,
+      "acceptedMs": 95534
+    },
+    {
+      "order": 245,
+      "rider": 72,
+      "readyRequestMs": 93492,
+      "offerSeenMs": 95480,
+      "acceptedMs": 95543
+    },
+    {
+      "order": 246,
+      "rider": 73,
+      "readyRequestMs": 93494,
+      "offerSeenMs": 95501,
+      "acceptedMs": 95592
+    },
+    {
+      "order": 241,
+      "rider": 74,
+      "readyRequestMs": 93489,
+      "offerSeenMs": 95519,
+      "acceptedMs": 95592
+    },
+    {
+      "order": 247,
+      "rider": 74,
+      "readyRequestMs": 93485,
+      "offerSeenMs": 95519,
+      "acceptedMs": 95626
+    },
+    {
+      "order": 255,
+      "rider": 98,
+      "readyRequestMs": 97591,
+      "offerSeenMs": 98093,
+      "acceptedMs": 98391
+    },
+    {
+      "order": 252,
+      "rider": 95,
+      "readyRequestMs": 97687,
+      "offerSeenMs": 98192,
+      "acceptedMs": 98489
+    },
+    {
+      "order": 253,
+      "rider": 98,
+      "readyRequestMs": 97592,
+      "offerSeenMs": 98093,
+      "acceptedMs": 98788
+    },
+    {
+      "order": 254,
+      "rider": 95,
+      "readyRequestMs": 97689,
+      "offerSeenMs": 98192,
+      "acceptedMs": 98794
+    },
+    {
+      "order": 250,
+      "rider": 47,
+      "readyRequestMs": 97497,
+      "offerSeenMs": 98980,
+      "acceptedMs": 99017
+    },
+    {
+      "order": 251,
+      "rider": 65,
+      "readyRequestMs": 97601,
+      "offerSeenMs": 99338,
+      "acceptedMs": 99370
+    },
+    {
+      "order": 256,
+      "rider": 78,
+      "readyRequestMs": 97695,
+      "offerSeenMs": 99597,
+      "acceptedMs": 99631
+    },
+    {
+      "order": 257,
+      "rider": 79,
+      "readyRequestMs": 97690,
+      "offerSeenMs": 99617,
+      "acceptedMs": 99653
+    },
+    {
+      "order": 259,
+      "rider": 78,
+      "readyRequestMs": 97891,
+      "offerSeenMs": 99597,
+      "acceptedMs": 99663
+    },
+    {
+      "order": 258,
+      "rider": 79,
+      "readyRequestMs": 97692,
+      "offerSeenMs": 99617,
+      "acceptedMs": 99684
+    },
+    {
+      "order": 265,
+      "rider": 50,
+      "readyRequestMs": 101390,
+      "offerSeenMs": 103039,
+      "acceptedMs": 103082
+    },
+    {
+      "order": 264,
+      "rider": 52,
+      "readyRequestMs": 101389,
+      "offerSeenMs": 103078,
+      "acceptedMs": 103114
+    },
+    {
+      "order": 269,
+      "rider": 50,
+      "readyRequestMs": 101220,
+      "offerSeenMs": 103039,
+      "acceptedMs": 103119
+    },
+    {
+      "order": 263,
+      "rider": 52,
+      "readyRequestMs": 101292,
+      "offerSeenMs": 103078,
+      "acceptedMs": 103150
+    },
+    {
+      "order": 262,
+      "rider": 75,
+      "readyRequestMs": 101220,
+      "offerSeenMs": 103541,
+      "acceptedMs": 103574
+    },
+    {
+      "order": 261,
+      "rider": 76,
+      "readyRequestMs": 101295,
+      "offerSeenMs": 103562,
+      "acceptedMs": 103592
+    },
+    {
+      "order": 260,
+      "rider": 75,
+      "readyRequestMs": 101291,
+      "offerSeenMs": 103541,
+      "acceptedMs": 103611
+    },
+    {
+      "order": 268,
+      "rider": 77,
+      "readyRequestMs": 101294,
+      "offerSeenMs": 103579,
+      "acceptedMs": 103613
+    },
+    {
+      "order": 266,
+      "rider": 76,
+      "readyRequestMs": 101388,
+      "offerSeenMs": 103562,
+      "acceptedMs": 103627
+    },
+    {
+      "order": 267,
+      "rider": 77,
+      "readyRequestMs": 101388,
+      "offerSeenMs": 103579,
+      "acceptedMs": 103649
+    },
+    {
+      "order": 270,
+      "rider": 80,
+      "readyRequestMs": 105121,
+      "offerSeenMs": 105638,
+      "acceptedMs": 105673
+    },
+    {
+      "order": 272,
+      "rider": 81,
+      "readyRequestMs": 105197,
+      "offerSeenMs": 105657,
+      "acceptedMs": 105692
+    },
+    {
+      "order": 276,
+      "rider": 80,
+      "readyRequestMs": 105118,
+      "offerSeenMs": 105638,
+      "acceptedMs": 105706
+    },
+    {
+      "order": 275,
+      "rider": 82,
+      "readyRequestMs": 105194,
+      "offerSeenMs": 105679,
+      "acceptedMs": 105717
+    },
+    {
+      "order": 271,
+      "rider": 81,
+      "readyRequestMs": 105197,
+      "offerSeenMs": 105657,
+      "acceptedMs": 105730
+    },
+    {
+      "order": 277,
+      "rider": 83,
+      "readyRequestMs": 105187,
+      "offerSeenMs": 105699,
+      "acceptedMs": 105734
+    },
+    {
+      "order": 273,
+      "rider": 82,
+      "readyRequestMs": 105198,
+      "offerSeenMs": 105679,
+      "acceptedMs": 105799
+    },
+    {
+      "order": 279,
+      "rider": 83,
+      "readyRequestMs": 105188,
+      "offerSeenMs": 105699,
+      "acceptedMs": 105801
+    },
+    {
+      "order": 278,
+      "rider": 84,
+      "readyRequestMs": 105124,
+      "offerSeenMs": 105721,
+      "acceptedMs": 105801
+    },
+    {
+      "order": 274,
+      "rider": 84,
+      "readyRequestMs": 105103,
+      "offerSeenMs": 105721,
+      "acceptedMs": 105838
+    },
+    {
+      "order": 284,
+      "rider": 85,
+      "readyRequestMs": 109090,
+      "offerSeenMs": 109741,
+      "acceptedMs": 109773
+    },
+    {
+      "order": 287,
+      "rider": 86,
+      "readyRequestMs": 109097,
+      "offerSeenMs": 109762,
+      "acceptedMs": 109797
+    },
+    {
+      "order": 282,
+      "rider": 85,
+      "readyRequestMs": 109088,
+      "offerSeenMs": 109741,
+      "acceptedMs": 109807
+    },
+    {
+      "order": 288,
+      "rider": 86,
+      "readyRequestMs": 109099,
+      "offerSeenMs": 109762,
+      "acceptedMs": 109829
+    },
+    {
+      "order": 285,
+      "rider": 88,
+      "readyRequestMs": 109091,
+      "offerSeenMs": 109801,
+      "acceptedMs": 109834
+    },
+    {
+      "order": 286,
+      "rider": 89,
+      "readyRequestMs": 109095,
+      "offerSeenMs": 109821,
+      "acceptedMs": 109854
+    },
+    {
+      "order": 280,
+      "rider": 88,
+      "readyRequestMs": 109096,
+      "offerSeenMs": 109801,
+      "acceptedMs": 109890
+    },
+    {
+      "order": 289,
+      "rider": 89,
+      "readyRequestMs": 109097,
+      "offerSeenMs": 109821,
+      "acceptedMs": 109891
+    },
+    {
+      "order": 283,
+      "rider": 57,
+      "readyRequestMs": 109021,
+      "offerSeenMs": 111179,
+      "acceptedMs": 111213
+    },
+    {
+      "order": 281,
+      "rider": 57,
+      "readyRequestMs": 109095,
+      "offerSeenMs": 111179,
+      "acceptedMs": 111250
+    },
+    {
+      "order": 299,
+      "rider": 87,
+      "readyRequestMs": 113086,
+      "offerSeenMs": 113797,
+      "acceptedMs": 113897
+    },
+    {
+      "order": 293,
+      "rider": 90,
+      "readyRequestMs": 113488,
+      "offerSeenMs": 113894,
+      "acceptedMs": 113998
+    },
+    {
+      "order": 295,
+      "rider": 91,
+      "readyRequestMs": 113392,
+      "offerSeenMs": 113896,
+      "acceptedMs": 114000
+    },
+    {
+      "order": 290,
+      "rider": 87,
+      "readyRequestMs": 113387,
+      "offerSeenMs": 113797,
+      "acceptedMs": 114002
+    },
+    {
+      "order": 296,
+      "rider": 90,
+      "readyRequestMs": 113488,
+      "offerSeenMs": 113894,
+      "acceptedMs": 114187
+    },
+    {
+      "order": 297,
+      "rider": 91,
+      "readyRequestMs": 113487,
+      "offerSeenMs": 113896,
+      "acceptedMs": 114190
+    },
+    {
+      "order": 291,
+      "rider": 60,
+      "readyRequestMs": 113497,
+      "offerSeenMs": 115238,
+      "acceptedMs": 115270
+    },
+    {
+      "order": 292,
+      "rider": 60,
+      "readyRequestMs": 113491,
+      "offerSeenMs": 115238,
+      "acceptedMs": 115303
+    },
+    {
+      "order": 298,
+      "rider": 62,
+      "readyRequestMs": 113390,
+      "offerSeenMs": 115277,
+      "acceptedMs": 115313
+    },
+    {
+      "order": 294,
+      "rider": 62,
+      "readyRequestMs": 113394,
+      "offerSeenMs": 115277,
+      "acceptedMs": 115347
+    }
+  ]
+}

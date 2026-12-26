@@ -44,7 +44,7 @@ Errors use `{"error":{"code":"CONFLICT","message":"Payment required"}}`.
 ## Dispatch guarantees
 
 - **Queue and recovery.** The READY transaction inserts a unique PostgreSQL queue row for that order. HTTP never selects a rider. Each app instance polls every 200 ms when idle and runs up to four parallel claims under load. `FOR UPDATE SKIP LOCKED` lets multiple workers share the queue. A crash rolls back an unfinished claim. A committed offer leaves the job scheduled for its deadline.
-- **Location freshness.** A ping updates a Redis GEO member and a 60-second position key atomically. No location history is written to PostgreSQL. The JWT guard still reads the actor. A radius search around the restaurant filters expired keys immediately, even before a periodic sweep removes stale GEO members. Set `DISPATCH_RADIUS_KM` to change the default 5 km radius.
+- **Location freshness.** A ping updates a Redis GEO member and a 60-second position key atomically. No location history is written to PostgreSQL. The rider guard checks the JWT, role and rider ID. The worker verifies the persisted role before reserving a slot. A radius search around the restaurant filters expired keys immediately, even before a periodic sweep removes stale GEO members. Set `DISPATCH_RADIUS_KM` to change the default 5 km radius.
 - **Capacity.** The worker checks candidates in distance order, locking an eligible rider row and incrementing `Actor.used` in the same transaction as the offer. This counter includes both pending reservations and active deliveries. A PostgreSQL check bounds it by capacity. A partial unique index allows at most one pending or accepted offer per order.
 - **Acceptance and expiry.** Both paths lock the same job first. Acceptance requires an online rider, an unexpired PENDING offer according to the database clock, and a READY order without a rider. It consumes the job and keeps the slot. Only the first successful delivery transition releases it. Expiration releases the slot and leaves the job due for another search. Untried riders come first. Each timed-out rider has a 30-second cooldown for that order before a new offer can be issued. Empty searches retry after one second.
 
@@ -72,9 +72,9 @@ The run deliberately begins its last order wave before the two-minute mark. All 
 
 `GET /api/orders/{id}/track` is an authenticated customer SSE stream. Send `Authorization: Bearer <customer JWT>`, accept `text/event-stream`, and reconnect to obtain a new `snapshot`. The stream sends `snapshot`, `status`, and `location` events. Each contains the current order status and an `eta_seconds` value where one can be calculated. Redis Pub/Sub carries events across app instances. Heartbeats are sent every 15 seconds. The rider sends location pings through the existing API. A completed order has ETA 0. Other missing location data produces `null`.
 
-The ETA uses Haversine distance, a 1.3 road multiplier, 22 km/h average speed, and a 3-minute pickup allowance before pickup. It is an estimate without live traffic information. `POST /api/support/ask` takes `{"order_id":"<UUID>","question":"where is my order?"}` or `{"order_id":"<UUID>","question":"why is it late?"}`. The caller must own the order or be an admin. The response includes `answer_source` (`gemini_tools` for an accepted provider reply or `verified_fallback` for a deterministic answer), `answer`, `order_status`, `eta_seconds`, and `delay_reason`. Support reads order status, rider location, and ETA through restricted backend tools. It classifies rider assignment delay after five minutes and general delivery delay after 45 minutes. Without supporting evidence, the reason is `UNKNOWN`.
+The ETA uses Haversine distance, a 1.3 road multiplier, 22 km/h average speed, and a 3-minute pickup allowance before pickup. It is an estimate without live traffic information. `POST /api/support/ask` takes `{"order_id":"<UUID>","question":"where is my order?"}` or `{"order_id":"<UUID>","question":"why is it late?"}`. The caller must own the order or be an admin. The response includes `provider_tools` (allowlisted tool names requested by the model), `answer_source` (`gemini_tools` for an accepted provider reply or `verified_fallback` for a deterministic answer), `answer`, `order_status`, `eta_seconds`, and `delay_reason`. Support reads order status, rider location, and ETA through restricted backend tools. It classifies rider assignment delay after five minutes and general delivery delay after 45 minutes. Without supporting evidence, the reason is `UNKNOWN`.
 
-Set `GEMINI_API_KEY` to use Gemma 4 through the Gemini API's OpenAI-compatible endpoint. The default model is `gemma-4-31b-it`; set `GEMINI_MODEL` to override it. The model must call the restricted tools first and choose from server-created answers based on the order facts. Any other answer falls back to the grounded deterministic response. The same fallback applies if the key is absent or the provider fails. A transient HTTP 429 or 503 is retried once, within a 45-second overall budget. `test/support-model.mjs` verifies the tool-call flow with a mock provider, including invented-status rejection and provider failure. A live check confirmed that this model is available and supports function calling, while follow-up responses intermittently returned HTTP 503 or timed out. Grounded fallback remains necessary.
+Set `GEMINI_API_KEY` to use Gemma 4 through the Gemini API's OpenAI-compatible endpoint. The default model is `gemma-4-31b-it`; set `GEMINI_MODEL` to override it. The model must call the restricted tools first and choose from server-created answers based on the order facts. Any other answer falls back to the grounded deterministic response. The same fallback applies if the key is absent or the provider fails. A transient HTTP 429 or 503 is retried once, within an eight-second overall budget shared by both provider calls and the retry. `test/support-model.mjs` verifies the tool-call flow with a mock provider, including invented-status rejection and provider failure. A live check confirmed that this model is available and supports function calling, while follow-up responses intermittently returned HTTP 503 or timed out. Grounded fallback remains necessary.
 
 Day 3 review fixed two edge cases. Completed orders are classified against the 45-minute target instead of automatically marked on time. The SSE gateway buffers live events while obtaining the initial snapshot, then sends that snapshot followed by the buffered events. `test/support-classifier.mjs` and `test/day3.mjs` verify these behaviours.
 
@@ -87,24 +87,48 @@ The worker keeps the same eight-connection PostgreSQL pool, four concurrent clai
 
 Run `SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com node --env-file=.env scripts/smoke.mjs` with the test webhook secret. This creates synthetic actors and one order, checks auth, payments, assignment and tracking, and exercises both support questions and throttling. Use an isolated demo environment with the evaluation hook enabled. Never enable the fixture issuer or use the shared test webhook secret for real orders.
 
-## Day 4 verification
+## Evaluation results on 2026-12-26
 
-The free Render demo is available at https://tomato-live-api-whcb.onrender.com/docs.
-Commit 8a60b03 reduces runtime database overhead and batches queue retries.
-All eight local integration and support tests pass, including concurrent assignment,
-capacity, payment replay, tracking, offer expiry and offline rider checks.
+[Render API](https://tomato-live-api-whcb.onrender.com/health) · [Swagger](https://tomato-live-api-whcb.onrender.com/docs) · [OpenAPI](https://tomato-live-api-whcb.onrender.com/docs-json)
 
-The earlier 8a60b03 hosted run used 100 riders, capacity two, 300 orders, five-second movement
-scheduling, two-second offer polling and the original 94% arrival window. It assigned
-280 orders within 120 seconds and verified 293 deliveries after draining. No duplicate
-accepts or capacity violations were observed. Slow requests caused missed movement
-cadence and seven incomplete deliveries. The run failed the full evaluation gate.
-The result is in hosted-evaluation-final.json. This is an HTTP observation, without a
-hosted SQL audit. The earlier passing local benchmark remains separate evidence.
+The final tested API is [81e0729](https://github.com/venuyelumala-dev/tomato-live/commit/81e07297a8e1684f9c94ae6c6324b2c0c14b4729). It adds an eight-second Gemini deadline to the [59dc0be](https://github.com/venuyelumala-dev/tomato-live/commit/59dc0bef77885cc7fc43b3aef3e7c1f7598fbd56) tracking changes. Render deployed both revisions on the existing free Oregon service.
 
-Submission still requires a passing hosted 300-order run. Free service sleep and limited
-CPU also remain deployment constraints. The current demo must not be described as
-meeting the official performance requirement.
+All runs used the repository simulator with 100 riders, capacity two, 20 restaurants and 300 paid orders. Pings were scheduled every five seconds and polls every two seconds. The final wave began at 112.8 seconds. The assignment cutoff stayed at 120 seconds. The simulator allows riders to finish accepted trips after the cutoff, without further polling. Follow the column links for the original JSON with per-order timings.
+
+| Metric | [Local 81e0729](evidence/local-final.json) | [Render 81e0729](evidence/hosted-final.json) | [Local 59dc0be](evidence/local.json) | [Render 59dc0be](evidence/hosted.json) |
+| --- | ---: | ---: | ---: | ---: |
+| Simulator result | PASS | PASS | PASS | PASS |
+| Assigned by 120 s | 300 | 300 | 300 | 300 |
+| Last acceptance | 115.935 s | 115.323 s | 115.381 s | 115.347 s |
+| Delivered by 120 s | 275 | 282 | 279 | 274 |
+| Verified after drain | 300 | 300 | 300 | 300 |
+| Drain | 14.112 s | 12.872 s | 12.833 s | 12.871 s |
+| In-window pings | 2400 | 2400 | 2400 | 2400 |
+| Location / poll p50 (ms) | 62 / 66 | 30 / 30 | 20 / 18 | 31 / 30 |
+| Location / poll p95 (ms) | 345 / 437 | 126 / 158 | 137 / 159 | 248 / 276 |
+| READY request to acceptance p50 / p95 (ms) | 2185 / 3981 | 1516 / 2311 | 1499 / 2589 | 1425 / 2321 |
+| Duplicate accepts / capacity violations / errors | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Peak active orders per rider | 2 | 2 | 2 | 2 |
+
+The local SQL audit reconciled all 300 orders, with no pending or expired offers, unreleased capacity or outstanding jobs. The [first local run](evidence/local-concurrent.json) overlapped the regression suite on the same two CPUs and failed the cadence gate with 2,399 pings despite 300 assignments and a clean SQL audit. The isolated repeat passed. The final build also passed using a fresh grid at 19.1, 79.45. The [dispatch burst](evidence/burst.txt) seeds READY orders directly and is a separate stress test.
+
+The free Vercel Hobby sandbox in Oregon used Node 24 and the public Render HTTPS endpoint. It ran the unchanged [simulator](scripts/simulate.mjs) and [HTTP client](scripts/simulation/http.mjs), checksum-verified against 1602fbe. No private database access was used for the hosted test. Safety was observed through the API and final order reads. The [earlier hosted result](hosted-evaluation-final.json) was 280 on time, 293 verified and 819 pings. Both code and client location changed. In a [separate health probe](evidence/probe.json) of 120 requests with concurrency 24, the workspace proxy reached 33 requests/s and the Oregon client reached 191 requests/s. Median app time was close to 1 ms on both. The timings depend on network path and free-tier load. The service was awake during testing. The event organizers' independent test is still pending.
+
+To reproduce, set `SIM_BASE_URL` and the event test `WEBHOOK_SECRET` outside source control. Choose a grid away from previous active riders and queued orders. For a local run unset `SIM_BASE_URL`, point the client at the correct isolated database and port, and append `--audit-db` to the simulator command.
+
+```bash
+npm run simulate -- --orders 300 --riders 100 --duration 120 --origin-lat 19.1 --origin-lng 79.45 --out hosted-repeat.json
+node --env-file=.env evidence/check-expiry.mjs
+node evidence/probe.mjs
+```
+
+[All 11 final tests passed](evidence/regression-final.txt) after the [first 10-test suite](evidence/regression.txt), including simultaneous accepts, delivery races and admin access. [Hosted smoke checks](evidence/smoke-final.json) and the [initial run](evidence/smoke.json) cover the docs, authorization, payment gate, forged, stale and replayed signatures, nearest assignment, duplicate acceptance, SSE movement (450 → 60 → 0 seconds), support and throttling. The [hosted expiry check](evidence/expiry.json) observed the replacement after 30.768 seconds, HTTP 409 on late acceptance, and assignment only to the refreshed rider after the nearer riders were silent for 61.729 seconds.
+
+### Support verification and remaining limit
+
+In the [initial support check](evidence/ai-live.json) and [repeat](evidence/ai-recheck.json), a stalled provider delayed responses by up to 45.493 seconds. The final build uses a single eight-second provider deadline. [Final smoke](evidence/smoke-final.json) and [additional support checks](evidence/ai-final.json) verified answers for DELIVERED, PLACED and CANCELLED, with ON_TIME or UNKNOWN based on the order facts. The fallback answers used the backend support tools and did not attribute a delay without evidence.
+
+**Live Gemini tool calling remains unverified.** The [sanitized Render logs](evidence/deployment.json) show one HTTP 503 and three timeouts. Both questions returned `answer_source=verified_fallback` with an empty `provider_tools` array in these checks. Mock tests exercised successful model tool calls, retries and rejection of invented answers. To verify recovery, rerun the smoke check and look for `answer_source=gemini_tools` with a nonempty list of provider tools.
 
 ## Ops Dispatch Explainer
 

@@ -1,0 +1,29 @@
+{
+  "url": "https://tomato-live-api-whcb.onrender.com",
+  "commit": "81e07297a8e1684f9c94ae6c6324b2c0c14b4729",
+  "deployStatus": "live",
+  "liveAt": "2026-12-26T04:58:51.885078Z",
+  "client": "Vercel Hobby sandbox, pdx1, Node 24, public HTTPS",
+  "fileChecksums": {
+    "scripts/simulate.mjs": "6c262d88e7028f8778b2613e643a46cbcf90c1f0dd5c95253577f24ad631d9b0",
+    "scripts/simulation/http.mjs": "c153e57e556390703ae75508cbad2684a3ca604e16212149e58b43c6182d69a4"
+  },
+  "supportWarnings": [
+    {
+      "timestamp": "2026-12-26T05:01:48.835046793Z",
+      "message": "Support fallback due to timeout"
+    },
+    {
+      "timestamp": "2026-12-26T05:01:49.7639408Z",
+      "message": "Support fallback due to HTTP 503"
+    },
+    {
+      "timestamp": "2026-12-26T05:02:17.913385142Z",
+      "message": "Support fallback due to timeout"
+    },
+    {
+      "timestamp": "2026-12-26T05:02:26.42354707Z",
+      "message": "Support fallback due to timeout"
+    }
+  ]
+}

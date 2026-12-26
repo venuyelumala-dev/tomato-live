@@ -1,0 +1,22 @@
+[
+  {
+    "timestamp": "2026-12-26T04:54:09.166Z",
+    "elapsedMs": 45493,
+    "question": "where is my order?",
+    "answer": "Your order has been placed and is awaiting restaurant acceptance.",
+    "answer_source": "verified_fallback",
+    "order_status": "PLACED",
+    "eta_seconds": null,
+    "delay_reason": "UNKNOWN"
+  },
+  {
+    "timestamp": "2026-12-26T04:54:10.515Z",
+    "elapsedMs": 1042,
+    "question": "why is it late?",
+    "answer": "I cannot confirm a delay reason from the available order data. Your order is cancelled.",
+    "answer_source": "verified_fallback",
+    "order_status": "CANCELLED",
+    "eta_seconds": null,
+    "delay_reason": "UNKNOWN"
+  }
+]

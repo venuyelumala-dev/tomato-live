@@ -1,9 +1,45 @@
 # Tomato Live • Orders and dispatch
 
-NestJS API with PostgreSQL. Postgres.js serves runtime queries. Prisma manages schema migrations and database audits. Node 24 and Docker Compose required.
-The API and an asynchronous dispatch worker run in one NestJS process. PostgreSQL stores orders, queue entries and reservations. Redis 7 stores live locations.
+[Storefront](https://tomato-live-api-whcb.onrender.com/) · [Swagger](https://tomato-live-api-whcb.onrender.com/docs) · [Dispatch lab](https://tomato-live-api-whcb.onrender.com/store/lab.html) · [Architecture and data model](ARCHITECTURE.md)
 
-[Live Swagger](https://tomato-live-api-whcb.onrender.com/docs) · [Two-order demo](https://tomato-live-api-whcb.onrender.com/store/lab.html)
+The NestJS API, dispatch worker and SSE gateway share a single Node.js process. PostgreSQL stores orders and reservations. Redis stores live rider positions. The hosted demo accepts synthetic orders and simulated payments only.
+
+## Feature status
+
+| Area | Status | Scope |
+| --- | --- | --- |
+| Identity and API | Implemented | Four JWT roles, validation, consistent errors and OpenAPI |
+| Order lifecycle | Implemented | Customer-scoped idempotency, payment gate and cancellation before READY |
+| Rider locations | Implemented | Redis GEO lookup, five-second pings and 60-second expiry |
+| Dispatch | Implemented | Durable queue, nearest eligible rider, 30-second offers and capacity reservations |
+| Tracking | Implemented | Customer SSE with live movement, status, offline handling and estimated arrival |
+| Payments | Implemented for the mock provider | Raw-body HMAC, timestamp, exact amount and replay checks. No real charges or refunds. |
+| Support and operations | Implemented | Order tools, Gemini integration, verified fallback, delay classification and admin diagnostics |
+| Shared routes | Implemented | Optional two-order pickup at one kitchen, ordered stops and bounded detour |
+| Surge and throttling | Implemented | Demand-based job priority and a per-actor limit on support questions |
+| Developer tools | Included | Dispatch race tests, moving-rider simulator, API smoke checks and a demo storefront |
+
+The [local setup](#local-setup) uses Node.js 24, Docker Compose and the [environment template](.env.example). See [test logins](#test-logins) for credentials and the [AI usage log](#ai-usage-log) for how AI was used during development and at runtime.
+
+## Test logins
+
+The API issues temporary JWTs for synthetic actors. The storefront creates its own demo session on checkout. For Swagger, open [the API docs](https://tomato-live-api-whcb.onrender.com/docs), expand `POST /api/eval/actors`, choose **Try it out** and submit the JSON below. You can also run this command from a trusted terminal.
+
+```bash
+BASE=https://tomato-live-api-whcb.onrender.com
+curl -fsS "$BASE/api/eval/actors" -H 'Content-Type: application/json' \
+  -d '{"riders":1,"restaurants":1,"customers":1,"near":{"lat":17.38,"lng":78.48},"rider_capacity":2}'
+```
+
+| Role | Credential | What to try |
+| --- | --- | --- |
+| Customer | `customers[0].token` | Create an order using `restaurants[0].id`, track it and ask support |
+| Restaurant | `restaurants[0].token` | Accept its paid order and mark it READY |
+| Rider | `riders[0].token` | Use `riders[0].id` to send a location, poll and accept offers |
+| Admin | Run `node --env-file=.env scripts/admin.cjs` on your trusted local setup | Inspect `GET /api/ops/orders/{id}/dispatch-explain` on the same setup |
+
+In Swagger's **Authorize** dialog paste only the token. Log out before switching roles. In HTTP clients send `Authorization: Bearer <token>`. Keep the IDs and tokens from the same response together. Actor tokens last 24 hours. Admin tokens last one hour and require the same database and signing key as the API. The public fixture endpoint cannot issue admin tokens. Never commit a token or share real credentials.
+
 
 ## Try a shared delivery
 
@@ -99,7 +135,9 @@ With the API running, `npm test` runs the HTTP contract, location validation, pa
 
 Build with docker build -t tomato-live . and supply DATABASE_URL, REDIS_URL, JWT_SECRET, WEBHOOK_SECRET, PORT and EVAL_ENABLED at runtime. The image runs migrations before startup. Use isolated evaluation infrastructure with the brief's test secret and enabled actor creation. Disable evaluation and replace test secrets for any other deployment. Never expose the local Compose database credentials publicly.
 
-For Render, `render.yaml` provisions a Docker web service, a private Redis-compatible Key Value instance and PostgreSQL. Render generates `JWT_SECRET`. Set `WEBHOOK_SECRET` to the value in the brief. Keep `GEMINI_API_KEY` in the service environment. With `EVAL_ENABLED=true`, the actor hook and demo checkout are available. Verify `/health` and `/docs` after deployment.
+The [Render Blueprint](render.yaml) provisions the API and a private Key Value instance. Supply a direct PostgreSQL URL in `DATABASE_URL`. For Neon, use the direct endpoint with `sslmode=require` in the same region as the app. The service verifies the Neon certificate. The Blueprint generates `JWT_SECRET` on creation. Set `WEBHOOK_SECRET` using the mock provider value specified by the organizer and supply `GEMINI_API_KEY` privately. Configure existing services in the Render dashboard. Validate `/health` and `/docs` after deployment.
+
+Render Free may sleep when idle. The next request wakes the web service. Startup applies pending migrations, then the worker resumes queued jobs from PostgreSQL. Redis holds temporary positions. Riders must send a fresh ping after a Redis restart.
 
 ## Simulator
 
@@ -168,3 +206,20 @@ and inspect the assigned result. Use `scripts/admin.cjs` from a trusted environm
 to issue the admin JWT. The endpoint is read-only and makes no AI calls.
 Observations may change concurrently and are not a historical reconstruction of
 rider distances. `test/ops.mjs` verifies authorization and the main explanation flow.
+
+## AI usage log
+
+This is a task-level record of AI assistance during the solo build. It distinguishes development tools from the models the service calls when it is running.
+
+| Stage | Tool | Assistance | How to check the work |
+| --- | --- | --- | --- |
+| API and payments | OpenAI Codex | Drafted NestJS handlers, role checks, request validation, migrations and signed payment handling | Inspect [orders](src/orders.ts), [payments](src/payments.ts) and [contract tests](test/api.mjs) |
+| Dispatch and concurrency | OpenAI Codex | Worked through capacity races, job locking, offer expiry and Redis location storage | Trace [worker claims](src/dispatch.ts) and [rider acceptance](src/riders.ts). Run the [race tests](test/dispatch.mjs) and [timeout test](test/timeout.mjs). |
+| Tracking and support | OpenAI Codex | Implemented SSE, ETA calculations, constrained tool calls, provider failover and delay classification | Inspect [tracking](src/tracking.ts) and [support](src/support.ts). Exercise [provider failures](test/support-availability.mjs). |
+| Simulation and deployment | OpenAI Codex | Drafted simulator scripts, analyzed latency, configured the hosted demo, rehearsed the database transfer and wrote documentation | Review [workload generation](scripts/simulate.mjs), [release setup](Dockerfile) and [architecture](ARCHITECTURE.md) |
+| Storefront and shared deliveries | OpenAI Codex | Implemented the demo interface, route planning, demand prioritization and assignment receipts | Follow [the shared journey](public/journey.mjs) and [route tests](test/routes.mjs) |
+| Runtime customer support | Google Gemini API | Gemma requests allowlisted tools. The backup model selects a permitted tool for the question. | Check the response's `answer_source`, `answer_mode`, `provider_model` and `provider_tools` fields. |
+
+The registered primary tool names are `get_order_status`, `get_rider_location`, `get_order_eta`, `get_delay_reason` and `get_safe_answers`. The backup can request `get_order_status` for “where is my order?” or `get_delay_reason` for “why is it late?”. The service binds the request to the authorized order and verifies the answer against backend facts. Models cannot change payments, reserve riders or advance an order.
+
+The primary provider can receive the question, approved answers and requested order facts, including rider coordinates. Use synthetic locations in this demo. The backup receives only a supported question and tool definitions. No provider key is needed for local deterministic responses.

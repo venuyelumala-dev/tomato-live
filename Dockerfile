@@ -12,4 +12,4 @@ COPY public public
 RUN npm run build
 USER node
 EXPOSE 3000
-CMD ["sh","-ec","case $STORE_TRANSFER in check|drain|apply) node scripts/copy-store.mjs ;; esac; if [ \"$STORE_TRANSFER\" = apply ]; then export DATABASE_URL=\"$STORE_DESTINATION\"; fi; npm run migrate && exec node dist/main.js"]
+CMD ["sh","-c","npm run migrate && exec node dist/main.js"]

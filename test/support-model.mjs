@@ -146,3 +146,59 @@ test("temporary provider failure retries once", async () => {
     else process.env.GEMINI_API_KEY = oldKey;
   }
 });
+
+test("both provider turns share a bounded deadline and report only authorized tools", async () => {
+  const controller = new SupportController(null);
+  const oldFetch = globalThis.fetch;
+  const oldKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "test-key";
+  const tools = [];
+  let signal;
+  try {
+    globalThis.fetch = async (_url, options) => {
+      assert.ok(options.signal instanceof AbortSignal);
+      if (!signal) {
+        signal = options.signal;
+        return Response.json({
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                tool_calls: [
+                  {
+                    id: "a",
+                    type: "function",
+                    function: { name: "get_delay_reason", arguments: "{}" },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      assert.equal(options.signal, signal);
+      return Response.json({
+        choices: [{ message: { content: "Invented delay" } }],
+      });
+    };
+    const fallback = "No delay reason is known.";
+    const answer = await controller.modelAnswer(
+      "why is it late?",
+      {
+        status: "READY",
+        eta: null,
+        reason: "UNKNOWN",
+        position: null,
+      },
+      fallback,
+      () => assert.fail("Unverified response accepted"),
+      tools,
+    );
+    assert.deepEqual(tools, ["get_delay_reason"]);
+    assert.equal(answer, fallback);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = oldKey;
+  }
+});

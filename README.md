@@ -3,6 +3,31 @@
 NestJS API with PostgreSQL. Postgres.js serves runtime queries; Prisma manages schema migrations and database audits. Node 24 and Docker Compose required.
 The API and an asynchronous dispatch worker run in one NestJS process. PostgreSQL stores orders, queue entries and reservations. Redis 7 stores live locations.
 
+**[Evaluation checklist and evidence](EVALUATION.md)** · [Live Swagger](https://tomato-live-api-whcb.onrender.com/docs) · [Two-order demo](https://tomato-live-api-whcb.onrender.com/store/lab.html)
+
+## Shared route release
+
+Verified [97b0c25](https://github.com/venuyelumala-dev/tomato-live/commit/97b0c25ff528a3b4da109fbf3be220e11d7b7358) on December 26, 2026. The repository simulator and HTTP client were unchanged. The original 120-second assignment window, 100 riders, 300 paid orders, 20 restaurants, two slots per rider and five-second location cadence were the same in both runs. The [readiness check](evidence/paired-preflight.json) ran separately.
+
+| Measurement | [Render Free from Virginia](evidence/paired-hosted.json) | [Local with SQL audit](evidence/paired-local.json) |
+| --- | ---: | ---: |
+| Assigned by cutoff | 300/300 | 300/300 |
+| Last acceptance | 115.333 s | 113.844 s |
+| READY request to acceptance p95 | 2.401 s | 2.028 s |
+| Scheduled pings | 2,400/2,400 | 2,400/2,400 |
+| Location p50 / offer poll p50 | 88 ms / 88 ms | 3 ms / 2 ms |
+| Duplicate accepts / over capacity / request errors | 0 / 0 / 0 | 0 / 0 / 0 |
+| Peak per rider | 2 | 2 |
+| Delivered at cutoff | 281 | 281 |
+| Deliveries verified after drain | 300 | 300 |
+| Extra drain time | 12.999 s | 12.838 s |
+
+The hosted run used public HTTPS from a temporary Virginia client to the awake service in Oregon. Only the local audit queried PostgreSQL directly. No queue jobs, unreleased slots or mismatched assignments remained for the audited orders. Results describe these runs. The organizer's own simulator and a day-long endurance test remain independent checks.
+
+The separate [live paired pickup](evidence/paired-route.json) recorded two SURGE offers to the closest rider in 207 and 208 ms. Both deliveries completed. The second customer's ETA fell from 557 to 344 to 60 to 0 seconds. The example saved an estimated 1,001 m of outbound travel. The [hosted smoke check](evidence/paired-smoke.json) verified signed payments, SSE, ownership, Gemini tool selection and rate limiting. The [two-worker regression suite](evidence/paired-regression.txt) passed all 18 tests.
+
+The [expiry check](evidence/paired-expiry.json) observed a replacement offer after 30.632 seconds and HTTP 409 on late acceptance. The [support check](evidence/paired-support.json) verified both questions through Gemini 3.1 Flash Lite, including a missing rider fix after 61.510 seconds. Gemma availability was not established by that result.
+
 ## Try a shared delivery
 
 Open the [Dispatch lab](https://tomato-live-api-whcb.onrender.com/store/lab.html) and choose **Run live demo**. Two paid demo orders go through the real queue and webhook. Watch one rider accept both offers and make a shared pickup. The second customer's stream supplies the ETA. The drawing compresses travel into two five-second legs. The final confirmation requires both order reads to show DELIVERED and the rider's active stop list to be empty.

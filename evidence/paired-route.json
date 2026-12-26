@@ -1,0 +1,82 @@
+{
+  "origin": "https://tomato-live-api-whcb.onrender.com",
+  "checkedAt": "2026-12-26T13:36:04.335Z",
+  "route": {
+    "route_id": "00c1c7f3-93a4-4488-8e50-573294a44955",
+    "order_ids": [
+      "d2eb356b-c5f0-424a-b21f-a7be9cf48005",
+      "d3f62745-0cc8-4f80-8ecd-a9d894aeb854"
+    ],
+    "separate_m": 3336,
+    "route_m": 2335,
+    "saved_m": 1001,
+    "detour_m": 0
+  },
+  "receipts": [
+    {
+      "order_id": "d2eb356b-c5f0-424a-b21f-a7be9cf48005",
+      "status": "READY",
+      "route_stop": null,
+      "attempts": [
+        {
+          "state": "ACCEPTED",
+          "open_orders": 2,
+          "nearby_count": 1,
+          "rider_rank": 1,
+          "offered_at": "2026-12-26T13:36:05.988Z",
+          "expires_at": "2026-12-26T13:36:35.988Z",
+          "accepted_at": "2026-12-26T13:36:06.522Z",
+          "response_ms": 534,
+          "wait_ms": 207,
+          "mode": "SURGE"
+        }
+      ]
+    },
+    {
+      "order_id": "d3f62745-0cc8-4f80-8ecd-a9d894aeb854",
+      "status": "READY",
+      "route_stop": null,
+      "attempts": [
+        {
+          "state": "ACCEPTED",
+          "open_orders": 2,
+          "nearby_count": 1,
+          "rider_rank": 1,
+          "offered_at": "2026-12-26T13:36:05.989Z",
+          "expires_at": "2026-12-26T13:36:35.989Z",
+          "accepted_at": "2026-12-26T13:36:06.510Z",
+          "response_ms": 521,
+          "wait_ms": 208,
+          "mode": "SURGE"
+        }
+      ]
+    }
+  ],
+  "tracking": [
+    {
+      "type": "snapshot",
+      "status": "PICKED_UP",
+      "stops_before": 1,
+      "eta_seconds": 557
+    },
+    {
+      "type": "location",
+      "status": "PICKED_UP",
+      "stops_before": 1,
+      "eta_seconds": 344
+    },
+    {
+      "type": "location",
+      "status": "PICKED_UP",
+      "stops_before": 0,
+      "eta_seconds": 60
+    },
+    {
+      "type": "status",
+      "status": "DELIVERED",
+      "stops_before": 0,
+      "eta_seconds": 0
+    }
+  ],
+  "delivered": 2
+}

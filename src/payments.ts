@@ -9,7 +9,14 @@ import {
   UnauthorizedException,
   ConflictException,
 } from "@nestjs/common";
-import { ApiHeader } from "@nestjs/swagger";
+import {
+  ApiHeader,
+  ApiOperation,
+  ApiOkResponse,
+  ApiUnauthorizedResponse,
+  ApiConflictResponse,
+} from "@nestjs/swagger";
+import { ErrorEnvelope } from "./responses";
 import { Request } from "express";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import postgres from "postgres";
@@ -21,7 +28,31 @@ export class Payments {
   constructor(private db: Db) {}
   @Post("webhook")
   @HttpCode(200)
-  @ApiHeader({ name: "X-Signature", required: true })
+  @ApiOperation({
+    summary: "Record the exact order total once, leaving the order PLACED",
+  })
+  @ApiHeader({
+    name: "X-Signature",
+    required: true,
+    description:
+      "t=<Unix seconds>,v1=<hex HMAC-SHA256 of t + '.' + raw request body>. Sign the exact bytes sent. Five-minute clock tolerance.",
+  })
+  @ApiOkResponse({
+    schema: {
+      type: "object",
+      required: ["received"],
+      properties: { received: { type: "boolean", example: true } },
+    },
+  })
+  @ApiUnauthorizedResponse({
+    type: ErrorEnvelope,
+    description: "Invalid signature or stale timestamp.",
+  })
+  @ApiConflictResponse({
+    type: ErrorEnvelope,
+    description:
+      "Duplicate payment, incorrect amount or order cannot receive payment.",
+  })
   async receive(
     @Req() req: RawBodyRequest<Request>,
     @Headers("x-signature") header: string,
@@ -51,7 +82,8 @@ export class Payments {
         )
         INSERT INTO "Payment" (id, order_id, amount)
         SELECT ${event.id}, id, total FROM paid`;
-      if (!saved.count) throw new ConflictException("Order cannot receive this payment");
+      if (!saved.count)
+        throw new ConflictException("Order cannot receive this payment");
       return { received: true };
     } catch (error) {
       if (error instanceof postgres.PostgresError && error.code === "23505")

@@ -11,7 +11,12 @@ import {
   OnModuleInit,
   OnApplicationShutdown,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiProduces, ApiTags } from "@nestjs/swagger";
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from "@nestjs/swagger";
 import { Response } from "express";
 import Redis from "ioredis";
 import { Order } from "@prisma/client";
@@ -19,7 +24,8 @@ import { Auth, Current, Db, Principal } from "./core";
 
 type State = Pick<Order, "status" | "rider_id" | "route_id" | "route_stop">;
 type TrackedOrder = Pick<Order, "id" | "restaurant_id" | "delivery"> & State;
-type Listener = (event: State | Point) => void;
+type Notification = State | Point | { refresh: true };
+type Listener = (event: Notification) => void;
 export type Point = { lat: number; lng: number };
 export function distance(a: Point, b: Point) {
   const rad = Math.PI / 180,
@@ -64,7 +70,7 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
     this.sub.on("pmessage", (_, channel, payload) => {
       const listeners = this.listeners.get(channel);
       if (!listeners) return;
-      let event: State | Point;
+      let event: Notification;
       try {
         event = JSON.parse(payload);
       } catch {
@@ -72,7 +78,7 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
       }
       for (const listener of listeners) listener(event);
     });
-    await this.sub.psubscribe("track:*", "movement:*");
+    await this.sub.psubscribe("track:*", "movement:*", "route:*");
   }
   async onApplicationShutdown() {
     this.pub.disconnect();
@@ -94,10 +100,21 @@ export class Tracking implements OnModuleInit, OnApplicationShutdown {
     route_id,
     route_stop,
   }: State & { id: string }) {
-    await this.pub.publish(
+    const event = this.pub.publish(
       "track:" + id,
       JSON.stringify({ status, rider_id, route_id, route_stop }),
     );
+    if (route_id && route_stop === 1 && status === "DELIVERED") {
+      // Invalidate the remaining stop's ETA immediately. Its subscriber
+      // recomputes its own snapshot without receiving the other order.
+      await Promise.all([
+        event,
+        this.pub.publish(
+          "route:" + route_id,
+          JSON.stringify({ refresh: true }),
+        ),
+      ]);
+    } else await event;
   }
   async riderPosition(id: string): Promise<Point | null> {
     const raw = await this.pub.get("tomato:{riders}:position:" + id);
@@ -157,7 +174,21 @@ export class TrackingController {
   ) {}
   @Get(":id/track")
   @UseGuards(Auth)
-  @ApiProduces("text/event-stream")
+  @ApiOperation({
+    summary: "Stream the customer's order, location and ETA with SSE",
+    description:
+      "Use a streaming client with a Bearer header. The stream starts with snapshot, then emits status and location events. Reconnect for a fresh snapshot. An expired location clears the ETA. A shared-route handoff refreshes status even when the order stays PICKED_UP.",
+  })
+  @ApiOkResponse({
+    description: "Live stream with 15-second heartbeat comments.",
+    content: {
+      "text/event-stream": {
+        schema: { type: "string" },
+        example:
+          'event: snapshot\ndata: {"type":"snapshot","order_id":"a99cf021-0710-441e-8735-fdbfa85696d3","status":"READY","rider_id":null,"location":null,"eta_seconds":null,"route_stop":null,"stops_before":0}\n\n',
+      },
+    },
+  })
   async stream(
     @Current() actor: Principal,
     @Param("id", ParseUUIDPipe) id: string,
@@ -168,6 +199,7 @@ export class TrackingController {
     let current: TrackedOrder | undefined;
     let closed = false;
     let unsubscribeRider: (() => void) | undefined;
+    let unsubscribeRoute: (() => void) | undefined;
     let heartbeat: NodeJS.Timeout | undefined;
     const send = (type: string, data: object) => {
       if (!closed && !res.destroyed)
@@ -209,7 +241,10 @@ export class TrackingController {
         .then(async () => {
           if (closed) return;
           // A dropped Pub/Sub message must never expose a rider's next trip.
-          if (point) {
+          if (
+            point ||
+            (state.route_stop === 2 && state.status === "PICKED_UP")
+          ) {
             const active = await this.db.orderById(id);
             if (
               !active ||
@@ -233,7 +268,20 @@ export class TrackingController {
     const bind = (state: TrackedOrder) => {
       clearTimeout(expiry);
       unsubscribeRider?.();
+      unsubscribeRoute?.();
       current = state;
+      if (
+        state.status === "PICKED_UP" &&
+        state.route_stop === 2 &&
+        state.route_id
+      ) {
+        unsubscribeRoute = this.tracking.subscribe(
+          "route:" + state.route_id,
+          (event) => {
+            if ("refresh" in event) enqueue(state);
+          },
+        );
+      }
       if (state.rider_id && ["READY", "PICKED_UP"].includes(state.status)) {
         unsubscribeRider = this.tracking.subscribe(
           "movement:" + state.rider_id,
@@ -273,6 +321,7 @@ export class TrackingController {
       clearTimeout(expiry);
       unsubscribe();
       unsubscribeRider?.();
+      unsubscribeRoute?.();
     };
     res.once("close", close);
     try {

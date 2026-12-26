@@ -1,7 +1,11 @@
 import "reflect-metadata";
 import { static as serveStatic } from "express";
 import { resolve } from "node:path";
-import { ApiExcludeController } from "@nestjs/swagger";
+import {
+  ApiCreatedResponse,
+  ApiExcludeController,
+  ApiOperation,
+} from "@nestjs/swagger";
 import {
   Headers,
   Param,
@@ -37,6 +41,7 @@ import { Riders } from "./riders";
 import { Orders } from "./orders";
 import { Payments } from "./payments";
 import { Actors } from "./dto";
+import { ActorSessions, ErrorEnvelope } from "./responses";
 import { DispatchExplainer } from "./ops";
 
 if ((process.env.JWT_SECRET?.length ?? 0) < 32 || !process.env.WEBHOOK_SECRET)
@@ -54,6 +59,11 @@ class Setup {
     return { ok: true };
   }
   @Post("api/eval/actors")
+  @ApiOperation({
+    summary:
+      "Issue temporary customer, restaurant and rider JWTs when evaluation is enabled",
+  })
+  @ApiCreatedResponse({ type: ActorSessions })
   async actors(@Body() input: Actors) {
     if (process.env.EVAL_ENABLED !== "true") throw new NotFoundException();
     const make = (role: Role, n: number) =>
@@ -268,8 +278,18 @@ async function start() {
       app,
       new DocumentBuilder()
         .setTitle("Tomato Live")
+        .setDescription(
+          "Start with **POST /api/eval/actors**. Paste one token in **Authorize** and switch roles as the order progresses. " +
+            "Try the [concurrency test](/store/lab.html#race) or [shared delivery](/store/lab.html#shared) to exercise the live API with simulated payments.",
+        )
         .setVersion("1")
         .addBearerAuth()
+        .addGlobalResponse({
+          status: "default",
+          description:
+            "Request failed. The error code and message explain why.",
+          type: ErrorEnvelope,
+        })
         .build(),
     ),
   );

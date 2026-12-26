@@ -1,40 +1,9 @@
 // Run the same real HTTP walkthrough in the browser and the verification CLI.
 // Only offer measurements and sanitized tracking fields reach the report.
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-function check(condition, message) {
-  if (!condition) throw Error(message);
-}
-
+import { check, demoSession, pause } from "./demo.mjs";
 export async function runJourney(origin, report = () => {}) {
-  const signal = AbortSignal.timeout(90000);
-  const request = async (path, token, body, headers = {}) => {
-    const response = await fetch(new URL("/api/" + path, origin), {
-      method: body ? "POST" : "GET",
-      headers: {
-        ...(body && { "content-type": "application/json" }),
-        ...(token && { authorization: "Bearer " + token }),
-        ...headers,
-      },
-      body: body ? JSON.stringify(body) : undefined,
-      cache: "no-store",
-      redirect: "error",
-      signal,
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw Error("HTTP " + response.status + " during " + path.split("/")[0]);
-    }
-    return path.endsWith("/track") ? response : response.json();
-  };
-  const { customer, restaurant, rider, ticket, near } = await request(
-    "demo/session",
-    null,
-    {},
-  );
-  const ride = (path, body) =>
-    request("riders/" + rider.id + "/" + path, rider.token, body);
-  const change = (id, actor, status) =>
-    request("orders/" + id + "/status", actor.token, { status });
+  const { customer, restaurant, rider, ticket, near, change, ride, request } =
+    await demoSession(origin);
   const drops = [0.009, 0.021].map((offset) => ({
     ...near,
     lat: near.lat + offset,
@@ -144,7 +113,14 @@ export async function runJourney(origin, report = () => {}) {
       "ETA did not decrease",
     );
     await change(ids[0], rider, "DELIVERED");
-    report("first", { sample: midway });
+    const direct = await next("status", "PICKED_UP");
+    check(
+      direct.stops_before === 0 &&
+        direct.eta_seconds > 0 &&
+        direct.eta_seconds < midway.eta_seconds,
+      "ETA did not refresh at handoff",
+    );
+    report("first", { sample: direct });
     await pause(5000);
     await ride("location", drops[1]);
     const arrival = await next("location", "PICKED_UP");

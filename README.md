@@ -4,6 +4,8 @@
 
 The NestJS API, dispatch worker and SSE gateway share a single Node.js process. PostgreSQL stores orders and reservations. Redis stores live rider positions. The hosted demo accepts synthetic orders and simulated payments only.
 
+**Try the [live concurrency test](https://tomato-live-api-whcb.onrender.com/store/lab.html#race).** Choose **Run live test** to race six requests for one offer. The lab shows each HTTP response and follows three orders through a rider’s two slots. No login or local setup is needed.
+
 ## Feature status
 
 | Area | Status | Scope |
@@ -17,7 +19,7 @@ The NestJS API, dispatch worker and SSE gateway share a single Node.js process. 
 | Support and operations | Implemented | Order tools, Gemini integration, verified fallback, delay classification and admin diagnostics |
 | Shared routes | Implemented | Optional two-order pickup at one kitchen, ordered stops and bounded detour |
 | Surge and throttling | Implemented | Demand-based job priority and a per-actor limit on support questions |
-| Developer tools | Included | Dispatch race tests, moving-rider simulator, API smoke checks and a demo storefront |
+| Developer tools | Included | Interactive concurrency test, capacity audit, moving-rider simulator, API smoke checks and a demo storefront |
 
 The [local setup](#local-setup) uses Node.js 24, Docker Compose and the [environment template](.env.example). See [test logins](#test-logins) for credentials and the [AI usage log](#ai-usage-log) for how AI was used during development and at runtime.
 
@@ -41,6 +43,19 @@ curl -fsS "$BASE/api/eval/actors" -H 'Content-Type: application/json' \
 In Swagger's **Authorize** dialog paste only the token. Log out before switching roles. In HTTP clients send `Authorization: Bearer <token>`. Keep the IDs and tokens from the same response together. Actor tokens last 24 hours. Admin tokens last one hour and require the same database and signing key as the API. The public fixture endpoint cannot issue admin tokens. Never commit a token or share real credentials.
 
 
+## Reproduce an acceptance race
+
+The [concurrency test](public/race.mjs) uses ordinary authenticated HTTP requests. The browser launches requests together. Arrival order depends on the network.
+
+1. Send each of three checkouts twice. Each pair shares an idempotency key and must return one order ID.
+2. Pay all three orders and mark them READY. Bring one two-slot rider online. Two pending offers fill both slots.
+3. Send six accept requests for one offer. Exactly one must return HTTP 200 with the correct IDs. The five others must return HTTP 409. Accept the other offer and check that the third order has no dispatch attempts yet.
+4. Deliver one order. Verify that the waiting order gets the next offer. Complete the remaining deliveries and check each order’s receipt for one accepted offer.
+
+`GET /api/riders/{id}/capacity` requires that rider’s JWT. At each checkpoint, one SQL statement compares the stored slot counter with the rider’s pending offers and active orders. The test stops on a mismatch. **Download JSON** saves the successful run’s HTTP outcomes, counts and synthetic order references without tokens, payment tickets or locations.
+
+The [integration tests](test/lab.mjs) independently check the final database rows. The [100-rider workload](scripts/simulate.mjs) runs separately.
+
 ## Try a shared delivery
 
 Open the [Dispatch lab](https://tomato-live-api-whcb.onrender.com/store/lab.html) and choose **Run live demo**. Two paid demo orders go through the real queue and webhook. Watch one rider accept both offers and make a shared pickup. The second customer's stream supplies the ETA. The drawing compresses travel into two five-second legs. The final confirmation requires both order reads to show DELIVERED and the rider's active stop list to be empty.
@@ -58,7 +73,7 @@ The worker compares open queue jobs per kitchen, including unanswered offers, wi
 1. Accept both offers using the original rider API. The standard single-order flow continues to work.
 2. As that rider, call `GET /api/riders/{id}/route`. It returns active stops and the highest-saving compatible `proposal` or null. Both orders must be paid, READY, assigned to this rider and from one kitchen.
 3. POST `{"order_ids":["<uuid>","<uuid>"]}` to `/api/riders/{id}/route/pickup`. The server locks both rows in ID order, rechecks ownership, status, rider freshness and route eligibility, then advances both to PICKED_UP in one transaction. The response lists the planned order of stops. A conflicting pickup returns 409.
-4. Deliver in that sequence using each order's original status endpoint. Delivering stop 2 first returns 409. Each completed order releases its own slot once.
+4. Deliver in that sequence using each order's original status endpoint. Delivering stop 2 first returns 409. Each completed order releases its own slot once. At the first handoff the second customer's open SSE stream receives a fresh `status` event with `stops_before: 0` and a recalculated ETA, even before the next rider ping.
 
 The planner compares two separate outbound Haversine distances with kitchen → closer drop → farther drop. It requires at least 100 m of estimated saving with at most 400 m of extra distance for stop 2. It assumes no return trip. These figures estimate distance without traffic or street routing. Until the first delivery is complete, the second ETA includes the intermediate leg and 60 seconds for handoff. The stream includes `route_stop` and `stops_before` without the other order's ID or destination. On position expiry an open stream sends a location event with null position and ETA. A new ping resumes tracking.
 
@@ -218,6 +233,7 @@ This is a task-level record of AI assistance during the solo build. It distingui
 | Tracking and support | OpenAI Codex | Implemented SSE, ETA calculations, constrained tool calls, provider failover and delay classification | Inspect [tracking](src/tracking.ts) and [support](src/support.ts). Exercise [provider failures](test/support-availability.mjs). |
 | Simulation and deployment | OpenAI Codex | Drafted simulator scripts, analyzed latency, configured the hosted demo, rehearsed the database transfer and wrote documentation | Review [workload generation](scripts/simulate.mjs), [release setup](Dockerfile) and [architecture](ARCHITECTURE.md) |
 | Storefront and shared deliveries | OpenAI Codex | Implemented the demo interface, route planning, demand prioritization and assignment receipts | Follow [the shared journey](public/journey.mjs) and [route tests](test/routes.mjs) |
+| Concurrency demo and API contracts | OpenAI Codex | Added rider capacity reconciliation, the live race, immediate ETA refresh on handoff and OpenAPI response schemas | Run [lab tests](test/lab.mjs) and [Swagger contract checks](test/openapi.mjs) |
 | Runtime customer support | Google Gemini API | Gemma requests allowlisted tools. The backup model selects a permitted tool for the question. | Check the response's `answer_source`, `answer_mode`, `provider_model` and `provider_tools` fields. |
 
 The registered primary tool names are `get_order_status`, `get_rider_location`, `get_order_eta`, `get_delay_reason` and `get_safe_answers`. The backup can request `get_order_status` for “where is my order?” or `get_delay_reason` for “why is it late?”. The service binds the request to the authorized order and verifies the answer against backend facts. Models cannot change payments, reserve riders or advance an order.

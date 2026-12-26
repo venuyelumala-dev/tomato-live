@@ -14,6 +14,8 @@ import { Locations } from "./locations";
 import { Response } from "express";
 import {
   ApiResponse,
+  ApiCreatedResponse,
+  ApiOperation,
   ApiBearerAuth,
   ApiProperty,
   ApiTags,
@@ -22,6 +24,7 @@ import { IsIn, IsUUID } from "class-validator";
 import { Order } from "@prisma/client";
 import { Auth, Current, Db, Principal } from "./core";
 import { Tracking } from "./tracking";
+import { ErrorEnvelope, SupportAnswer } from "./responses";
 type SupportTool = "get_order_status" | "get_delay_reason";
 
 class Ask {
@@ -83,8 +86,13 @@ export class SupportController {
     private tools: SupportTools,
     private store: Locations,
   ) {}
+  @ApiOperation({
+    summary: "Ask about your order’s status or delay using verified order data",
+  })
+  @ApiCreatedResponse({ type: SupportAnswer })
   @ApiResponse({
     status: 429,
+    type: ErrorEnvelope,
     description:
       "10 questions per authenticated actor per minute. See Retry-After.",
   })

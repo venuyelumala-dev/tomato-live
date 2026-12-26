@@ -4,6 +4,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   HttpCode,
   NotFoundException,
   Param,
@@ -38,6 +39,24 @@ class Assignment extends OfferRef {
   @ApiProperty({ format: "uuid" }) rider_id!: string;
 }
 
+class CapacitySnapshot {
+  @ApiProperty() capacity!: number;
+  @ApiProperty({
+    description:
+      "Slots held by unanswered offers, including those awaiting expiry cleanup",
+  })
+  pending!: number;
+  @ApiProperty({ description: "Assigned READY and PICKED_UP orders" })
+  active!: number;
+  @ApiProperty({ description: "Stored reservation counter" }) used!: number;
+  @ApiProperty() free!: number;
+  @ApiProperty({
+    description:
+      "The counter matches pending plus active and is within capacity",
+  })
+  consistent!: boolean;
+}
+
 export function requireRider(user: Principal, id: string) {
   if (user.role !== "RIDER" || id !== user.id) throw new ForbiddenException();
 }
@@ -52,6 +71,37 @@ export class Riders {
     private locations: Locations,
     private tracking: Tracking,
   ) {}
+
+  @Get("capacity")
+  @Header("Cache-Control", "no-store")
+  @ApiOperation({
+    summary: "Reconcile your slots against pending offers and active orders",
+  })
+  @ApiOkResponse({ type: CapacitySnapshot })
+  async capacity(
+    @Current() user: Principal,
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<CapacitySnapshot> {
+    requireRider(user, id);
+    // One PostgreSQL snapshot. Separate reads can straddle an acceptance or
+    // release and report a mismatch even when both transactions are correct.
+    const [load] = await this.db.sql<
+      Pick<CapacitySnapshot, "capacity" | "used" | "pending" | "active">[]
+    >`
+      SELECT a.capacity, a.used,
+        (SELECT count(*)::int FROM "Offer" f
+         WHERE f.rider_id = a.id AND f.state = 'PENDING') AS pending,
+        (SELECT count(*)::int FROM "Order" o
+         WHERE o.rider_id = a.id AND o.status IN ('READY','PICKED_UP')) AS active
+      FROM "Actor" a WHERE a.id = ${id} AND a.role = 'RIDER'`;
+    if (!load) throw new NotFoundException("Rider not found");
+    const { capacity, used, pending, active } = load;
+    return {
+      ...load,
+      free: capacity - used,
+      consistent: used === pending + active && used >= 0 && used <= capacity,
+    };
+  }
 
   @Post("location")
   @HttpCode(200)

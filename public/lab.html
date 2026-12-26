@@ -30,199 +30,297 @@
       </div>
     </header>
     <main class="wrap">
-      <div class="intro">
-        <div>
-          <h1>Two orders. <span>One ride.</span></h1>
-          <p>
-            Follow two demo orders through the live dispatch queue, from payment
-            to doorstep.
-          </p>
-        </div>
-        <button class="primary" id="run">
-          <span>Run live demo</span
+      <div class="modes" role="group" aria-label="Live demonstrations">
+        <a href="#shared" aria-current="page"
           ><svg class="i" aria-hidden="true">
-            <use href="/store/icons.svg#arrow-right" />
-          </svg>
-        </button>
+            <use href="/store/icons.svg#bike" /></svg
+          >Shared delivery</a
+        >
+        <a href="#race"
+          ><svg class="i" aria-hidden="true">
+            <use href="/store/icons.svg#flame" /></svg
+          >Concurrency test</a
+        >
       </div>
-      <div class="board">
-        <section class="journey" aria-label="Delivery route">
-          <div class="map">
-            <svg
-              class="roads"
-              viewBox="0 0 700 320"
-              role="img"
-              aria-label="Illustrated route from the kitchen to stop A, then stop B"
-            >
-              <defs>
-                <pattern
-                  id="streets"
-                  patternUnits="userSpaceOnUse"
-                  width="148"
-                  height="104"
-                  patternTransform="rotate(-12)"
-                >
-                  <rect fill="#f6f3eb" width="148" height="104" />
-                  <path
-                    d="M0 0H148M0 52H148M0 0V104M98 0V104"
-                    fill="none"
-                    stroke="#fff"
-                    stroke-width="8"
-                  />
-                  <g fill="#eeeade">
-                    <rect x="10" y="11" width="76" height="30" rx="6" />
-                    <rect x="110" y="11" width="26" height="30" rx="6" />
-                    <rect x="34" y="64" width="52" height="28" rx="6" />
-                  </g>
-                </pattern>
-                <path
-                  id="way"
-                  d="M88 217H190Q208 217 208 199V158Q208 140 226 140H470Q488 140 488 122V102Q488 84 506 84H609"
-                />
-              </defs>
-              <rect width="700" height="320" fill="url(#streets)" />
-              <path
-                d="M-20 105Q34 143 105 72T320 -18"
-                fill="none"
-                stroke="#c2e4f5"
-                stroke-width="37"
-              />
-              <g fill="#d3e9c5" transform="rotate(-12)">
-                <rect x="12" y="9" width="73" height="31" rx="7" />
-                <rect x="299" y="274" width="84" height="73" rx="9" />
-                <rect x="517" y="338" width="80" height="75" rx="7" />
-              </g>
-              <path
-                d="M371 340L462 247Q483 226 514 226H720M32 -18L350 378"
-                stroke="white"
-                stroke-width="15"
-                fill="none"
-              />
-              <g fill="none" stroke-linecap="round">
-                <use href="#way" stroke="#fff" stroke-width="19" />
-                <use
-                  href="#way"
-                  stroke="#aaa198"
-                  stroke-width="5"
-                  stroke-dasharray="7 10"
-                />
-                <use
-                  href="#way"
-                  id="progress"
-                  stroke="#ed382b"
-                  stroke-width="7"
-                />
-              </g>
-              <g class="labels" fill="#211f24" text-anchor="middle">
-                <rect x="30" y="248" width="116" height="38" rx="12" />
-                <text x="88" y="274">Kitchen</text>
-                <rect x="281" y="73" width="94" height="38" rx="12" />
-                <text x="328" y="99">Stop A</text>
-                <rect x="562" y="116" width="94" height="38" rx="12" />
-                <text x="609" y="142">Stop B</text>
-              </g>
-              <g class="pins">
-                <g transform="translate(88 217)">
-                  <circle r="24" />
-                  <use
-                    class="i"
-                    href="/store/icons.svg#store"
-                    x="-13"
-                    y="-13"
-                    width="26"
-                    height="26"
-                  />
-                </g>
-                <g transform="translate(328 140)" id="pinA">
-                  <circle r="24" />
-                  <use
-                    class="i"
-                    href="/store/icons.svg#house"
-                    x="-13"
-                    y="-13"
-                    width="26"
-                    height="26"
-                  />
-                </g>
-                <g transform="translate(609 84)" id="pinB">
-                  <circle r="24" />
-                  <use
-                    class="i"
-                    href="/store/icons.svg#house"
-                    x="-13"
-                    y="-13"
-                    width="26"
-                    height="26"
-                  />
-                </g>
-                <g id="bike">
-                  <circle r="26" />
-                  <use
-                    class="i"
-                    href="/store/icons.svg#bike"
-                    x="-15"
-                    y="-15"
-                    width="30"
-                    height="30"
-                  />
-                </g>
-              </g>
+      <div id="shared-panel">
+        <div class="intro">
+          <div>
+            <h1>Two orders. <span>One ride.</span></h1>
+            <p>
+              Follow two demo orders through the live dispatch queue, from
+              payment to doorstep.
+            </p>
+          </div>
+          <button class="primary" id="run">
+            <span>Run live demo</span
+            ><svg class="i" aria-hidden="true">
+              <use href="/store/icons.svg#arrow-right" />
             </svg>
-            <small>Simulated route</small>
+          </button>
+        </div>
+        <div class="board">
+          <section class="journey" aria-label="Delivery route">
+            <div class="map">
+              <svg
+                class="roads"
+                viewBox="0 0 700 320"
+                role="img"
+                aria-label="Illustrated route from the kitchen to stop A, then stop B"
+              >
+                <defs>
+                  <pattern
+                    id="streets"
+                    patternUnits="userSpaceOnUse"
+                    width="148"
+                    height="104"
+                    patternTransform="rotate(-12)"
+                  >
+                    <rect fill="#f6f3eb" width="148" height="104" />
+                    <path
+                      d="M0 0H148M0 52H148M0 0V104M98 0V104"
+                      fill="none"
+                      stroke="#fff"
+                      stroke-width="8"
+                    />
+                    <g fill="#eeeade">
+                      <rect x="10" y="11" width="76" height="30" rx="6" />
+                      <rect x="110" y="11" width="26" height="30" rx="6" />
+                      <rect x="34" y="64" width="52" height="28" rx="6" />
+                    </g>
+                  </pattern>
+                  <path
+                    id="way"
+                    d="M88 217H190Q208 217 208 199V158Q208 140 226 140H470Q488 140 488 122V102Q488 84 506 84H609"
+                  />
+                </defs>
+                <rect width="700" height="320" fill="url(#streets)" />
+                <path
+                  d="M-20 105Q34 143 105 72T320 -18"
+                  fill="none"
+                  stroke="#c2e4f5"
+                  stroke-width="37"
+                />
+                <g fill="#d3e9c5" transform="rotate(-12)">
+                  <rect x="12" y="9" width="73" height="31" rx="7" />
+                  <rect x="299" y="274" width="84" height="73" rx="9" />
+                  <rect x="517" y="338" width="80" height="75" rx="7" />
+                </g>
+                <path
+                  d="M371 340L462 247Q483 226 514 226H720M32 -18L350 378"
+                  stroke="white"
+                  stroke-width="15"
+                  fill="none"
+                />
+                <g fill="none" stroke-linecap="round">
+                  <use href="#way" stroke="#fff" stroke-width="19" />
+                  <use
+                    href="#way"
+                    stroke="#aaa198"
+                    stroke-width="5"
+                    stroke-dasharray="7 10"
+                  />
+                  <use
+                    href="#way"
+                    id="progress"
+                    stroke="#ed382b"
+                    stroke-width="7"
+                  />
+                </g>
+                <g class="labels" fill="#211f24" text-anchor="middle">
+                  <rect x="30" y="248" width="116" height="38" rx="12" />
+                  <text x="88" y="274">Kitchen</text>
+                  <rect x="281" y="73" width="94" height="38" rx="12" />
+                  <text x="328" y="99">Stop A</text>
+                  <rect x="562" y="116" width="94" height="38" rx="12" />
+                  <text x="609" y="142">Stop B</text>
+                </g>
+                <g class="pins">
+                  <g transform="translate(88 217)">
+                    <circle r="24" />
+                    <use
+                      class="i"
+                      href="/store/icons.svg#store"
+                      x="-13"
+                      y="-13"
+                      width="26"
+                      height="26"
+                    />
+                  </g>
+                  <g transform="translate(328 140)" id="pinA">
+                    <circle r="24" />
+                    <use
+                      class="i"
+                      href="/store/icons.svg#house"
+                      x="-13"
+                      y="-13"
+                      width="26"
+                      height="26"
+                    />
+                  </g>
+                  <g transform="translate(609 84)" id="pinB">
+                    <circle r="24" />
+                    <use
+                      class="i"
+                      href="/store/icons.svg#house"
+                      x="-13"
+                      y="-13"
+                      width="26"
+                      height="26"
+                    />
+                  </g>
+                  <g id="bike">
+                    <circle r="26" />
+                    <use
+                      class="i"
+                      href="/store/icons.svg#bike"
+                      x="-15"
+                      y="-15"
+                      width="30"
+                      height="30"
+                    />
+                  </g>
+                </g>
+              </svg>
+              <small>Simulated route</small>
+            </div>
+            <div class="metrics">
+              <div>Separate trips<strong id="separate">—</strong></div>
+              <div>Shared route<strong id="route">—</strong></div>
+              <div>Distance saved<strong id="saved">—</strong></div>
+            </div>
+          </section>
+          <section class="story">
+            <h2>Delivery timeline</h2>
+            <ol>
+              <li>Both orders paid and ready</li>
+              <li>Rider accepts both offers</li>
+              <li>One pickup at the kitchen</li>
+              <li>Delivered to stop A</li>
+              <li>Delivered to stop B</li>
+            </ol>
+            <div class="notice" role="status" id="message">
+              Two simulated payments. No real charges.
+            </div>
+          </section>
+        </div>
+        <section class="tickets">
+          <h2>Dispatch receipts</h2>
+          <p>
+            Each receipt records the queue and rider availability when the
+            worker selected a rider.
+          </p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Dispatch</th>
+                  <th>Open orders</th>
+                  <th>Nearby riders</th>
+                  <th>Distance rank</th>
+                  <th>Ready to offer</th>
+                  <th>Reply time</th>
+                </tr>
+              </thead>
+              <tbody id="receipts">
+                <tr>
+                  <td colspan="7">Run the demo to see both assignments.</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div class="metrics">
-            <div>Separate trips<strong id="separate">—</strong></div>
-            <div>Shared route<strong id="route">—</strong></div>
-            <div>Distance saved<strong id="saved">—</strong></div>
-          </div>
-        </section>
-        <section class="story">
-          <h2>Delivery timeline</h2>
-          <ol>
-            <li>Both orders paid and ready</li>
-            <li>Rider accepts both offers</li>
-            <li>One pickup at the kitchen</li>
-            <li>Delivered to stop A</li>
-            <li>Delivered to stop B</li>
-          </ol>
-          <div class="notice" role="status" id="message">
-            Two simulated payments. No real charges.
-          </div>
+          <p>
+            Surge priority applies when open orders at a kitchen outnumber
+            nearby online riders. Rank 1 means closest. Distances compare
+            straight-line outbound trips. The illustration is schematic and the
+            demo compresses travel time.
+          </p>
         </section>
       </div>
-      <section class="tickets">
-        <h2>Dispatch receipts</h2>
-        <p>
-          Each receipt records the queue and rider availability when the worker
-          selected a rider.
-        </p>
-        <div class="table">
-          <table>
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Dispatch</th>
-                <th>Open orders</th>
-                <th>Nearby riders</th>
-                <th>Distance rank</th>
-                <th>Ready to offer</th>
-                <th>Reply time</th>
-              </tr>
-            </thead>
-            <tbody id="receipts">
-              <tr>
-                <td colspan="7">Run the demo to see both assignments.</td>
-              </tr>
-            </tbody>
-          </table>
+      <div id="race-panel" hidden>
+        <div class="intro">
+          <div>
+            <h1>Six requests. <span>One offer.</span></h1>
+            <p>
+              Send six accept requests at once. Watch one rider handle three
+              paid demo orders with only two slots.
+            </p>
+          </div>
+          <button class="primary" id="race-run">
+            <span>Run live test</span>
+            <svg class="i" aria-hidden="true">
+              <use href="/store/icons.svg#arrow-right" />
+            </svg>
+          </button>
         </div>
-        <p>
-          Surge priority applies when open orders at a kitchen outnumber nearby
-          online riders. Rank 1 means closest. Distances compare straight-line
-          outbound trips. The illustration is schematic and the demo compresses
-          travel time.
-        </p>
-      </section>
+        <div class="board race-board">
+          <section>
+            <h2>Offer responses</h2>
+            <p>
+              One HTTP 200 should confirm the assignment. Each duplicate should
+              return HTTP 409.
+            </p>
+            <div id="responses"></div>
+            <div class="metrics">
+              <div>Orders created<strong id="created">—</strong></div>
+              <div>Winners<strong id="wins">—</strong></div>
+              <div>Conflicts<strong id="conflicts">—</strong></div>
+            </div>
+          </section>
+          <section>
+            <h2>Rider capacity</h2>
+            <p>
+              A pending offer reserves a slot. Acceptance keeps it occupied
+              until delivery.
+            </p>
+            <table class="slots">
+              <thead>
+                <tr>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Pending</th>
+                  <th scope="col">Active</th>
+                  <th scope="col">Free</th>
+                </tr>
+              </thead>
+              <tbody id="samples">
+                <tr>
+                  <td colspan="4">Run the test to see the slot counts.</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+        <div class="race-result">
+          <div class="notice" id="race-message" role="status">
+            Uses the live queue and simulated payments. No real charges.
+          </div>
+          <a class="outline" id="download" download="tomato-race.json" hidden
+            >Download JSON
+            <svg class="i" aria-hidden="true">
+              <use href="/store/icons.svg#arrow-down" />
+            </svg>
+          </a>
+        </div>
+        <details class="evidence">
+          <summary>How are the results checked?</summary>
+          <p>
+            Each checkout runs twice with the same idempotency key. The test
+            checks that six requests create three distinct orders. It then races
+            six copies of the same rider’s acceptance and checks the winning
+            order, offer and rider IDs.
+          </p>
+          <p>
+            Each row compares the rider’s stored slot count with pending offers
+            and active orders in a single database snapshot. The test checks
+            that the third order waits, takes a released slot and finishes with
+            exactly one accepted offer, just like the first two.
+          </p>
+          <p>
+            This is a small, repeatable concurrency check. The 100-rider load
+            test runs separately.
+          </p>
+        </details>
+      </div>
     </main>
   </body>
 </html>

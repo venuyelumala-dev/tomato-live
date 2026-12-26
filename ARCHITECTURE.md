@@ -98,6 +98,8 @@ See the [Prisma schema](prisma/schema.prisma) and [SQL migrations](prisma/migrat
 | Pending offers consume capacity | The worker locks an eligible actor and reserves one slot in the same transaction as the offer. A check bounds `used` between zero and capacity. |
 | Two drops keep their order | Paired pickup locks both orders in ID order. Unique `(route_id, route_stop)` and the delivery guard prevent duplicate or out-of-order stops. |
 
+The [rider capacity endpoint](src/riders.ts) checks the reservation counter independently. One read-only SQL statement sees the rider, PENDING offers and assigned READY or PICKED_UP orders in the same PostgreSQL snapshot. This avoids mixing a pre-acceptance pending count with a post-acceptance active count. A timed-out offer still holds a slot until the expiry transaction commits. The endpoint reports discrepancies without repairing them. It runs on demand, so pings and dispatch claims incur no extra queries.
+
 ## From payment to delivery
 
 ```mermaid
@@ -138,6 +140,8 @@ sequenceDiagram
 ## Location, tracking and support
 
 A single [Redis Lua operation](src/locations.ts) updates GEO, replaces the latest position with a 60-second TTL and publishes movement. A five-second ping never writes to PostgreSQL. GEO members lack individual expiries, so every search checks the position key. A periodic scan reclaims stale members. A fresh ping restores visibility.
+
+After the first delivery on a shared route commits, the gateway publishes a refresh signal on the route’s internal Redis channel. Only streams for the second active stop listen for that signal. They verify the assignment and recalculate the ETA from the current rider fix. The signal contains no customer, order or location data. If a notification is missed, the next movement or reconnect also recomputes the remaining route.
 
 The [SSE gateway](src/tracking.ts) subscribes before reading the initial snapshot, buffers changes until authorization and sends a heartbeat every 15 seconds. It checks active assignments before forwarding movement. An expired fix clears the location and ETA. Reconnect to receive a current snapshot. ETA uses Haversine distance, a 1.3 road multiplier, 22 km/h average speed, pickup time and any preceding drop. No other customer's order ID or address appears in the stream.
 

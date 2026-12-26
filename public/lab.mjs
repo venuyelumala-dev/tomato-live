@@ -1,12 +1,13 @@
 import { runJourney } from "./journey.mjs";
+import { runRace } from "./race.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const run = $("#run"),
   message = $("#message"),
   table = $("#receipts");
-const stages = [...document.querySelectorAll(".story li")];
+const stages = [...document.querySelectorAll("#shared-panel .story li")];
 const placeholder = table.firstElementChild;
-const headings = [...document.querySelectorAll("th")].map(
+const headings = [...document.querySelectorAll(".tickets th")].map(
   (cell) => cell.textContent,
 );
 const path = $("#way"),
@@ -79,7 +80,7 @@ function report(stage, { receipts, route, sample }) {
   }
   if (stage === "first") {
     $("#pinA").classList.add("arrived");
-    message.textContent = "Last ETA at A · " + eta(sample);
+    message.textContent = "Direct from A · " + eta(sample);
     draw(middle, total, duration);
   }
   if (stage === "done") {
@@ -97,7 +98,9 @@ run.onclick = async () => {
   message.textContent = "Creating two orders and verifying payments…";
   table.replaceChildren(placeholder);
   for (const step of stages) step.classList.remove("complete");
-  for (const metric of document.querySelectorAll(".metrics strong"))
+  for (const metric of document.querySelectorAll(
+    "#shared-panel .metrics strong",
+  ))
     metric.textContent = "—";
   for (const pin of document.querySelectorAll(".pins g"))
     pin.classList.remove("arrived");
@@ -113,5 +116,109 @@ run.onclick = async () => {
   } finally {
     run.disabled = false;
     run.firstElementChild.textContent = "Run again";
+  }
+};
+
+function selectDemo() {
+  const racing = location.hash === "#race";
+  $("#shared-panel").hidden = racing;
+  $("#race-panel").hidden = !racing;
+  for (const link of document.querySelectorAll(".modes a")) {
+    if (link.hash === (racing ? "#race" : "#shared"))
+      link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("hashchange", selectDemo);
+selectDemo();
+
+const raceButton = $("#race-run");
+const raceMessage = $("#race-message");
+const download = $("#download");
+const samples = $("#samples");
+const blank = samples.firstElementChild;
+const responses = $("#responses");
+function resetRace() {
+  if (download.hasAttribute("href")) URL.revokeObjectURL(download.href);
+  download.removeAttribute("href");
+  download.hidden = true;
+  samples.replaceChildren(blank);
+  responses.replaceChildren();
+  for (let i = 1; i <= 6; i++) {
+    const card = document.createElement("div");
+    card.append(
+      "Request " + i,
+      document.createElement("strong"),
+      document.createElement("span"),
+    );
+    card.firstElementChild.textContent = "—";
+    card.lastElementChild.textContent = "Waiting";
+    responses.append(card);
+  }
+  for (const metric of document.querySelectorAll("#race-panel .metrics strong"))
+    metric.textContent = "—";
+}
+resetRace();
+
+function showCheck(event, data) {
+  if (event === "checkout") {
+    $("#created").textContent = data.orders;
+    raceMessage.textContent =
+      data.requests +
+      " checkout requests created " +
+      data.orders +
+      " orders. Waiting for offers…";
+  }
+  if (event === "response") {
+    const card = responses.children[data.request - 1];
+    card.className =
+      data.status === 200
+        ? "won"
+        : data.status === 409
+          ? "blocked"
+          : "unexpected";
+    card.firstElementChild.textContent = data.status;
+    card.lastElementChild.textContent =
+      data.status === 200
+        ? "Accepted"
+        : data.status === 409
+          ? "Conflict"
+          : "Error";
+    $("#wins").textContent = responses.querySelectorAll(".won").length;
+    $("#conflicts").textContent = responses.querySelectorAll(".blocked").length;
+  }
+  if (event === "waiting") {
+    raceMessage.textContent =
+      "Both slots are occupied. Delivering one order so the third can be assigned…";
+  }
+  if (event === "capacity") {
+    blank.remove();
+    const row = samples.insertRow();
+    for (const value of [data.stage, data.pending, data.active, data.free])
+      row.insertCell().textContent = value;
+  }
+}
+raceButton.onclick = async () => {
+  raceButton.disabled = true;
+  raceButton.firstElementChild.textContent = "Testing…";
+  resetRace();
+  raceMessage.className = "notice";
+  raceMessage.textContent = "Sending each checkout twice with the same key…";
+  try {
+    const result = await runRace(location.origin, showCheck);
+    download.href = URL.createObjectURL(
+      new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }),
+    );
+    download.hidden = false;
+    raceMessage.textContent =
+      "Verified one winner, three deliveries and two free slots. Each order has one accepted offer.";
+    raceMessage.className = "notice good";
+  } catch (error) {
+    raceMessage.textContent =
+      "Test stopped. " + error.message + ". Run again to start a new session.";
+    raceMessage.className = "notice error";
+  } finally {
+    raceButton.disabled = false;
+    raceButton.firstElementChild.textContent = "Run again";
   }
 };

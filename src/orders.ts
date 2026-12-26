@@ -11,7 +11,15 @@ import {
   ForbiddenException,
   BadRequestException,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiHeader } from "@nestjs/swagger";
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiConflictResponse,
+} from "@nestjs/swagger";
+import { OrderResponse, ErrorEnvelope } from "./responses";
 import { Status, Role, Order } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { Db, Auth, Current, Principal, authorize } from "./core";
@@ -41,7 +49,22 @@ export class Orders {
     private tracking: Tracking,
   ) {}
   @Post()
-  @ApiHeader({ name: "Idempotency-Key", required: true })
+  @ApiOperation({
+    summary:
+      "Create a PLACED order as its customer or retrieve the same checkout on retry",
+  })
+  @ApiHeader({
+    name: "Idempotency-Key",
+    required: true,
+    description:
+      "Use a unique key for each checkout. Reuse it only with the same body.",
+    schema: { type: "string", minLength: 1, maxLength: 128 },
+  })
+  @ApiCreatedResponse({ type: OrderResponse })
+  @ApiConflictResponse({
+    type: ErrorEnvelope,
+    description: "The customer reused a key with different order data.",
+  })
   async create(
     @Current() user: Principal,
     @Headers("idempotency-key") key: string,
@@ -80,6 +103,8 @@ export class Orders {
     return view(order);
   }
   @Get(":id")
+  @ApiOperation({ summary: "Read an order as a participant or admin" })
+  @ApiOkResponse({ type: OrderResponse })
   async read(
     @Current() user: Principal,
     @Param("id", ParseUUIDPipe) id: string,
@@ -89,6 +114,16 @@ export class Orders {
     return view(order);
   }
   @Post(":id/status")
+  @ApiOperation({
+    summary: "Advance a paid order or cancel before READY",
+    description:
+      "Restaurant → ACCEPTED then READY. Assigned rider → PICKED_UP then DELIVERED. Customer, restaurant or admin → CANCELLED from PLACED or ACCEPTED.",
+  })
+  @ApiCreatedResponse({ type: OrderResponse })
+  @ApiConflictResponse({
+    type: ErrorEnvelope,
+    description: "Missing payment, illegal transition or concurrent update.",
+  })
   async change(
     @Current() user: Principal,
     @Param("id", ParseUUIDPipe) id: string,

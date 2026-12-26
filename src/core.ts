@@ -16,6 +16,10 @@ export class Db {
   // One bounded connection pool for HTTP requests and the queue worker.
   readonly sql = postgres(process.env.DATABASE_URL!, {
     max: 8,
+    // Verify the provider certificate as well as encrypting the connection.
+    ...(new URL(process.env.DATABASE_URL!).hostname.endsWith(".neon.tech")
+      ? { ssl: { rejectUnauthorized: true } }
+      : {}),
     connection: { timezone: "UTC" },
   });
 

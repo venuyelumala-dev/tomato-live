@@ -139,14 +139,18 @@ export class SupportController {
         this.retryPrimaryAt = 0;
         // The order can change while the provider is responding.
         const fresh = await read(expected);
+        // The status sentence can stay identical while a rider moves or
+        // goes offline. Never keep a previously verified ETA in that case.
+        const unchanged =
+          fresh.answer === current.answer &&
+          fresh.result.eta_seconds === current.result.eta_seconds;
         return {
           ...fresh.result,
-          answer: fresh.answer === current.answer ? answer : fresh.answer,
+          answer: unchanged ? answer : fresh.answer,
           answer_source: "gemini_tools",
           provider_model: this.primary,
           provider_tools: providerTools,
-          answer_mode:
-            fresh.answer === current.answer ? "verified_text" : "tool_result",
+          answer_mode: unchanged ? "verified_text" : "tool_result",
         };
       }
       // Do not spend the primary timeout on every customer during an outage.
@@ -229,9 +233,16 @@ export class SupportController {
     question: string,
     expected: SupportTool,
     key: string,
-    signal: AbortSignal,
+    deadline: AbortSignal,
+    retry = true,
   ): Promise<SupportTool | null> {
-    if (!/^[a-z0-9._-]+$/i.test(this.backup)) return null;
+    if (deadline.aborted || !/^[a-z0-9._-]+$/i.test(this.backup)) return null;
+    // Reserve time for a second attempt if the first connection stalls.
+    // Both attempts remain bounded by the original request deadline.
+    const signal = retry
+      ? AbortSignal.any([deadline, AbortSignal.timeout(2500)])
+      : deadline;
+    let transient = true;
     let failure = "invalid tool response";
     try {
       const res = await fetch(
@@ -273,6 +284,7 @@ export class SupportController {
           }),
         },
       );
+      transient = [502, 503, 504].includes(res.status);
       if (!res.ok) {
         failure = "HTTP " + res.status;
         await res.body?.cancel();
@@ -289,6 +301,7 @@ export class SupportController {
             };
           }>;
         };
+        signal.throwIfAborted();
         const calls = data.candidates?.[0]?.content?.parts?.filter(
           (p) => p.functionCall,
         );
@@ -307,7 +320,10 @@ export class SupportController {
       }
     } catch {
       failure = signal.aborted ? "timeout" : "transport or invalid response";
+      transient ||= signal.aborted;
     }
+    if (retry && transient && !deadline.aborted)
+      return this.selectTool(question, expected, key, deadline, false);
     this.logger.warn("Backup support model failed due to " + failure);
     return null;
   }

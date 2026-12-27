@@ -133,3 +133,114 @@ test("no key means no external traffic and no model attribution", async (t) => {
   assert.equal(answer.answer_source, "verified_fallback");
   assert.deepEqual(answer.provider_tools, []);
 });
+
+test("a stalled backup retries once under the original deadline and uses fresh facts", async (t) => {
+  const { ask, controller, order } = setup(t);
+  controller.retryPrimaryAt = Date.now() + 60000;
+  const budget = new AbortController();
+  const first = new AbortController();
+  const limits = [];
+  t.mock.method(AbortSignal, "timeout", (ms) => {
+    limits.push(ms);
+    return ms === 8000 ? budget.signal : first.signal;
+  });
+  const signals = [];
+  globalThis.fetch = async (_, { signal }) => {
+    signals.push(signal);
+    if (signals.length === 1) {
+      first.abort();
+      signal.throwIfAborted();
+    }
+    order.status = "CANCELLED";
+    return selection("get_delay_reason");
+  };
+  const answer = await ask(why);
+  assert.deepEqual(limits, [8000, 2500]);
+  assert.equal(signals.length, 2);
+  assert.ok(signals[0].aborted);
+  assert.equal(signals[1], budget.signal);
+  assert.equal(answer.answer_source, "gemini_tools");
+  assert.deepEqual(answer.provider_tools, ["get_delay_reason"]);
+  assert.equal(answer.order_status, "CANCELLED");
+});
+
+test("backup retry is bounded and never retries unsafe output, quotas or a spent deadline", async (t) => {
+  const { ask, controller } = setup(t);
+  controller.retryPrimaryAt = Date.now() + 60000;
+  for (const [reply, expected] of [
+    [() => new Response("", { status: 503 }), 2],
+    [() => new Response("", { status: 429 }), 1],
+    [() => selection("get_order_status", { order_id: "another" }), 1],
+  ]) {
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls++;
+      return reply();
+    };
+    const result = await ask(where);
+    assert.equal(calls, expected);
+    assert.equal(result.answer_source, "verified_fallback");
+    assert.equal(result.provider_model, null);
+  }
+  const budget = new AbortController();
+  let count = 0;
+  globalThis.fetch = async (_, { signal }) => {
+    count++;
+    budget.abort();
+    signal.throwIfAborted();
+  };
+  assert.equal(
+    await controller.selectTool(
+      where,
+      "get_order_status",
+      "test-key",
+      budget.signal,
+    ),
+    null,
+  );
+  assert.equal(count, 1);
+});
+
+test("a moving rider invalidates old ETA wording even if the order is still picked up", async (t) => {
+  const { ask, order, controller } = setup(t);
+  order.status = "PICKED_UP";
+  let eta = 600;
+  controller.tools.getOrderEta = async () => eta;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1)
+      return Response.json({
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              tool_calls: [
+                {
+                  id: "read",
+                  type: "function",
+                  function: { name: "get_order_eta", arguments: "{}" },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    eta = 60;
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content:
+              "Your order is picked up. Estimated arrival in about 10 minutes.",
+          },
+        },
+      ],
+    });
+  };
+  const answer = await ask(where);
+  assert.equal(calls, 2);
+  assert.equal(answer.eta_seconds, 60);
+  assert.equal(answer.answer, "Your order is picked up.");
+  assert.equal(answer.answer_mode, "tool_result");
+});

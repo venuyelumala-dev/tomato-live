@@ -35,6 +35,8 @@ export class DispatchWorker {
   private timer?: NodeJS.Timeout;
   private stopped = false;
   private running?: Promise<void>;
+  private idle = false;
+  private wakeRequested = false;
 
   constructor(
     private db: Db,
@@ -51,9 +53,23 @@ export class DispatchWorker {
     await this.running;
   }
 
-  private schedule(delay: number) {
+  // A commit can land while a poll is reading an older snapshot. Remember
+  // that signal, but never run two local polls or interrupt error backoff.
+  notifyReady() {
     if (this.stopped) return;
+    this.wakeRequested = true;
+    if (this.idle) {
+      clearTimeout(this.timer);
+      this.schedule(0);
+    }
+  }
+
+  private schedule(delay: number, idle = false) {
+    if (this.stopped) return;
+    this.idle = idle;
     this.timer = setTimeout(() => {
+      this.idle = false;
+      this.wakeRequested = false;
       this.running = this.poll();
     }, delay);
   }
@@ -72,7 +88,8 @@ export class DispatchWorker {
         WHERE j.due <= statement_timestamp() AND o.status = 'READY' AND o.rider_id IS NULL
         ORDER BY j.due, j.order_id LIMIT 64`;
       if (jobs.length) await this.dispatch(jobs);
-      this.schedule(jobs.length ? 0 : 200);
+      if (jobs.length || this.wakeRequested) this.schedule(0);
+      else this.schedule(200, true);
     } catch (err) {
       this.log.error(err);
       this.schedule(1000);

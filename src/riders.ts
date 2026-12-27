@@ -127,6 +127,7 @@ export class Riders {
   }
 
   @Get("offers")
+  @Header("Cache-Control", "no-store")
   @ApiOperation({
     summary: "List pending offers before their 30-second deadline",
   })
@@ -160,21 +161,22 @@ export class Riders {
   ) {
     requireRider(user, id);
     const sql = this.db.sql;
-    const [offer] = await sql`
-      SELECT order_id, state FROM "Offer" f
-      JOIN "Actor" a ON a.id = f.rider_id AND a.role = 'RIDER'
-      WHERE offer_id = ${offerId} AND rider_id = ${id}`;
-    if (!offer) throw new NotFoundException("Offer not found");
-    if (offer.state !== "PENDING")
-      throw new ConflictException("Offer is no longer pending");
-
-    const orderId: string = offer.order_id;
-    // Lock the queue row first, exactly as expiry does. The next statement
-    // checks the database clock after any lock wait, even under contention.
     const order = await sql.begin(async (tx) => {
-      const jobs = await tx`
-        SELECT order_id FROM "DispatchJob" WHERE order_id = ${orderId} FOR UPDATE`;
-      if (!jobs.length) throw new ConflictException("Order already assigned");
+      // Check ownership and lock the queue row in one round trip. As in
+      // expiry, lock the job before touching the offer. The snapshot can
+      // become stale during a lock wait, so recheck state below.
+      const [offer] = await tx`
+        SELECT f.state, (
+          SELECT j.order_id FROM "DispatchJob" j WHERE j.order_id = f.order_id
+            AND f.state = 'PENDING' FOR UPDATE
+        ) AS locked_job
+        FROM "Offer" f JOIN "Actor" a ON a.id = f.rider_id AND a.role = 'RIDER'
+        WHERE f.offer_id = ${offerId} AND f.rider_id = ${id}`;
+      if (!offer) throw new NotFoundException("Offer not found");
+      if (offer.state !== "PENDING")
+        throw new ConflictException("Offer is no longer pending");
+      if (!offer.locked_job)
+        throw new ConflictException("Order already assigned");
       // A ping can expire while a competing worker holds the job lock.
       if (!(await this.locations.online(id)))
         throw new ConflictException("Send a new location before accepting");
@@ -195,6 +197,6 @@ export class Riders {
       return assigned;
     });
     await this.tracking.publishStatus(order);
-    return { order_id: orderId, rider_id: id, offer_id: offerId };
+    return { order_id: order.id, rider_id: id, offer_id: offerId };
   }
 }

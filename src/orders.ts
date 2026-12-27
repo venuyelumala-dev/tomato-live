@@ -24,6 +24,7 @@ import { Status, Role, Order } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { Db, Auth, Current, Principal, authorize } from "./core";
 import { Tracking } from "./tracking";
+import { DispatchWorker } from "./dispatch";
 import { CreateOrder, Change } from "./dto";
 
 const rules: Partial<Record<Status, [Status[], Role[]]>> = {
@@ -47,6 +48,7 @@ export class Orders {
   constructor(
     private db: Db,
     private tracking: Tracking,
+    private worker: DispatchWorker,
   ) {}
   @Post()
   @ApiOperation({
@@ -166,6 +168,8 @@ export class Orders {
       )
       SELECT * FROM changed`;
     if (!changed) throw new ConflictException("Order changed");
+    // Only signal after the queue insert commits. Dispatch runs on a timer.
+    if (changed.status === "READY") this.worker.notifyReady();
     await this.tracking.publishStatus(changed);
     return view(changed);
   }

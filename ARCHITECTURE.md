@@ -114,6 +114,7 @@ sequenceDiagram
     A->>P: Check payment and transition
     R->>A: READY
     A->>P: Change state and enqueue atomically
+    A-->>W: Wake the local worker after commit
     A-->>R: READY
     W->>P: Read bounded page of due jobs
     W->>G: Find online riders within radius
@@ -134,6 +135,7 @@ sequenceDiagram
 
 - **Payment and cancellation.** The webhook checks HMAC-SHA256 over the timestamp, a dot and the exact request body. The clock tolerance is five minutes. The restaurant accepts only a paid PLACED order. The owning customer, restaurant or an admin may cancel before READY. The mock flow has no refund processing.
 - **Concurrency.** The [worker](src/dispatch.ts) reads candidates before locking to keep Redis searches outside the claim transaction. It reclaims a due job with `FOR UPDATE SKIP LOCKED`. Four claims can run concurrently. Acceptance and expiry serialize on that job. Acceptance rechecks online status and the database clock after acquiring the lock. A late request gets 409 even if cleanup has not run. Pending reservations become active without incrementing the counter again.
+- **Worker scheduling.** Once READY commits, the API signals the local worker to run on the next timer turn. Signals during the same queue read trigger one follow-up read. The worker also polls every 200 ms when idle so missed signals, jobs from other instances and offer deadlines still get handled. PostgreSQL holds the durable jobs.
 - **Fairness.** Untried riders are considered in distance order. A timed-out rider has a 30-second cooldown for the same order. Within a due page, demand above the nearby online headcount gives a kitchen priority. Jobs aged at least five seconds take precedence. The headcount is an estimate of supply. SQL remains authoritative for capacity.
 - **Shared pickup.** The rider may combine two accepted orders from one kitchen when estimated outbound savings reach 100 m and the second detour stays within 400 m. Each delivery releases its own reservation. See [route planning](src/routes.ts).
 

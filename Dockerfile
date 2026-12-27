@@ -12,4 +12,4 @@ COPY public public
 RUN npm run build
 USER node
 EXPOSE 3000
-CMD ["sh","-c","npm run migrate && exec node dist/main.js"]
+CMD ["sh","-c","npm run migrate || exit 1; if [ \"${RELEASE_CHECK_UNTIL:-0}\" != 0 ]; then node scripts/render-check.mjs & fi; exec node dist/main.js"]

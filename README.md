@@ -204,6 +204,8 @@ Run `SIM_BASE_URL=https://tomato-live-api-whcb.onrender.com node --env-file=.env
 
 ### Additional checks
 
+For an optional same-region check on an isolated Render demo, set `RELEASE_CHECK_UNTIL` to a Unix timestamp in milliseconds up to 15 minutes ahead and deploy. Leave it unset or `0` in normal operation. The [startup check](scripts/render-check.mjs) waits 60 seconds, claims the run once in Redis, checks the public URL and starts the existing 100-rider, 300-order simulator. It requires `EVAL_ENABLED=true`, creates real demo records and shares CPU with the API. Inspect the private service logs for `release-check summary` and reset the setting to `0`. Run a separate remote test to measure performance across regions.
+
 Set `SIM_BASE_URL` and the matching `WEBHOOK_SECRET` for the target API. Use `node --env-file=.env evidence/check-expiry.mjs` to exercise the 30-second offer timeout and 60-second location window. The optional `node evidence/probe.mjs` command measures response times on the public Render health endpoint.
 
 Run `node --env-file=.env scripts/verify-support.mjs support-check.json` to check both support questions before and after rider silence.

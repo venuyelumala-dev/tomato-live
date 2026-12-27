@@ -227,6 +227,8 @@ class App {}
 async function start() {
   const app = await NestFactory.create(App, { rawBody: true });
   app.enableShutdownHooks();
+  // Dynamic JSON is read fresh. Static assets keep express.static's own ETags.
+  app.getHttpAdapter().getInstance().disable("etag");
   app.use("/store", serveStatic(resolve("public")));
   // Separate application time (including guards) from transit and proxy delay.
   app.use((req: Request, res: Response, next: NextFunction) => {

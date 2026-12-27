@@ -25,6 +25,7 @@ import { Order } from "@prisma/client";
 import { Tracking } from "./tracking";
 import { GeoPoint } from "./dto";
 import { Locations } from "./locations";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 class OfferRef {
   @ApiProperty({ format: "uuid" }) offer_id!: string;
@@ -66,6 +67,11 @@ export function requireRider(user: Principal, id: string) {
 @UseGuards(SignedIdentity)
 @Controller("api/riders/:id")
 export class Riders {
+  private polls?: {
+    ids: Set<string>;
+    result: Promise<Map<string, OfferRef[]>>;
+  };
+
   constructor(
     private db: Db,
     private locations: Locations,
@@ -137,12 +143,34 @@ export class Riders {
     @Param("id", ParseUUIDPipe) id: string,
   ) {
     requireRider(user, id);
-    const offers = await this.db.sql<OfferRef[]>`
-      SELECT f.offer_id, f.order_id FROM "Offer" f
+    // Combine only reads waiting in this event-loop turn. Detach the batch
+    // before querying so a later poll can never reuse a previous snapshot.
+    if (!this.polls || this.polls.ids.size >= 128) {
+      const ids = new Set<string>();
+      this.polls = { ids, result: this.readPending(ids) };
+    }
+    const { ids, result } = this.polls;
+    ids.add(id);
+    return { offers: (await result).get(id) ?? [] };
+  }
+
+  private async readPending(ids: Set<string>) {
+    await nextTurn();
+    if (this.polls?.ids === ids) this.polls = undefined;
+    const sql = this.db.sql;
+    const rows = await sql<(OfferRef & { rider_id: string })[]>`
+      SELECT f.rider_id, f.offer_id, f.order_id FROM "Offer" f
       JOIN "Actor" a ON a.id = f.rider_id AND a.role = 'RIDER'
-      WHERE f.rider_id = ${id} AND state = 'PENDING' AND expires_at > clock_timestamp()
+      WHERE f.rider_id = ANY(${sql.array([...ids])}::text[])
+        AND f.state = 'PENDING' AND f.expires_at > clock_timestamp()
       ORDER BY expires_at, offer_id`;
-    return { offers };
+    const byRider = new Map<string, OfferRef[]>();
+    for (const { rider_id, order_id, offer_id } of rows) {
+      const offers = byRider.get(rider_id) ?? [];
+      offers.push({ order_id, offer_id });
+      byRider.set(rider_id, offers);
+    }
+    return byRider;
   }
 
   @Post("offers/:offerId/accept")
